@@ -1,0 +1,22 @@
+[package]
+name = "duetforge-ledger"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Idempotency + job ledger (rusqlite)."
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+rusqlite = { workspace = true }
+sha2 = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+anyhow = { workspace = true }
+tokio = { workspace = true }
+duetforge-core = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+uuid = { workspace = true }
+duetforge-core = { workspace = true }

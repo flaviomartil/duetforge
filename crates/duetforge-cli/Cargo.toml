@@ -1,0 +1,38 @@
+[package]
+name = "duetforge-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Binaries: duetforge (mcp|serve|chat|submit|status|login|import-cookies) + duetforge-cli (client compat)."
+autobins = false
+default-run = "duetforge"
+
+[[bin]]
+name = "duetforge"
+path = "src/bin/duetforge.rs"
+
+[[bin]]
+name = "duetforge-cli"
+path = "src/bin/duetforge-cli.rs"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+clap = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+axum = { workspace = true }
+uuid = { workspace = true }
+duetforge-core = { workspace = true }
+duetforge-server = { workspace = true }
+duetforge-mcp = { workspace = true }
+duetforge-api = { workspace = true }
+# Wave-2 integration (integrator-owned): durable store + product surface +
+# chat engine + worker loop + browser driver + home/connect composition.
+duetforge-ledger = { workspace = true }
+duetforge-responses = { workspace = true }
+duetforge-chat = { workspace = true }
+duetforge-worker = { workspace = true }
+duetforge-browser = { workspace = true }
+duetforge-workspace = { workspace = true }
+duetforge-connect = { workspace = true }

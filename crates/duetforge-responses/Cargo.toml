@@ -1,0 +1,21 @@
+[package]
+name = "duetforge-responses"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "OpenAI-compatible /v1/responses + /v1/chat/completions."
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+anyhow = { workspace = true }
+uuid = { workspace = true }
+duetforge-core = { workspace = true }
+# NOTE: no concrete duetforge-chat / duetforge-ledger dep — the sink is injected
+# through the `JobSink` trait (see lib.rs). Wave-2 integrator wires the adapter.
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

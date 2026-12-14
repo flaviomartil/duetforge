@@ -1,0 +1,53 @@
+[workspace]
+resolver = "2"
+members = ["crates/duetforge-core",
+    "crates/duetforge-ledger",
+    "crates/duetforge-browser",
+    "crates/duetforge-api",
+    "crates/duetforge-server",
+    "crates/duetforge-responses",
+    "crates/duetforge-chat",
+    "crates/duetforge-worker",
+    "crates/duetforge-connect",
+    "crates/duetforge-workspace",
+    "crates/duetforge-mcp",
+    "crates/duetforge-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/flaviomartil/duetforge"
+
+[workspace.dependencies]
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.8", features = ["http2"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json","rustls-tls","stream"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+rmcp = { version = "0.3", features = ["server","transport-io","transport-child-process"] }
+chromiumoxide = { version = "0.7", features = ["tokio-runtime"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"
+thiserror = "2"
+sha2 = "0.10"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4"] }
+futures = "0.3"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+duetforge-core = { path = "crates/duetforge-core" }
+duetforge-ledger = { path = "crates/duetforge-ledger" }
+duetforge-browser = { path = "crates/duetforge-browser" }
+duetforge-api = { path = "crates/duetforge-api" }
+duetforge-server = { path = "crates/duetforge-server" }
+duetforge-responses = { path = "crates/duetforge-responses" }
+duetforge-chat = { path = "crates/duetforge-chat" }
+duetforge-worker = { path = "crates/duetforge-worker" }
+duetforge-connect = { path = "crates/duetforge-connect" }
+duetforge-workspace = { path = "crates/duetforge-workspace" }
+duetforge-mcp = { path = "crates/duetforge-mcp" }
+duetforge-cli = { path = "crates/duetforge-cli" }

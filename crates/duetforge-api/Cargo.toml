@@ -1,0 +1,20 @@
+[package]
+name = "duetforge-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Duet internal HTTP API client."
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+reqwest = { workspace = true }
+tokio = { workspace = true }
+thiserror = { workspace = true }
+chrono = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+duetforge-core = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }

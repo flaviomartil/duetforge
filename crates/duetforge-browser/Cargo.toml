@@ -1,0 +1,29 @@
+[package]
+name = "duetforge-browser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Chromium CDP driver + browser queue."
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+# Transport choice: chromiumoxide (workspace-pinned 0.7) over raw
+# tokio-tungstenite CDP. It already manages launch + ws + flattened
+# sessions and is vendored/compiled in this workspace; the
+# --remote-debugging-pipe fd 3/4 transport used by browser_driver.mjs
+# has no ergonomic tokio equivalent. See lib.rs docs.
+chromiumoxide = { workspace = true }
+thiserror = { workspace = true }
+sha2 = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+futures = { workspace = true }
+tracing = { workspace = true }
+# New deps vs the workspace set (explicit versions, see CROSS-CRATE NEEDS):
+# async-trait gives object-safe async driver/sink traits for the mock-driver
+# tests; fs2 gives flock(2) for the exclusive profile lock.
+async-trait = "0.1"
+fs2 = "0.4"
+duetforge-core = { workspace = true }

@@ -1,0 +1,18 @@
+[package]
+name = "duetforge-worker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Reservation/execute/cancel loop, per-account suspend."
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+duetforge-core = { workspace = true }
+# NOTE: duetforge-ledger / duetforge-api intentionally not depended on yet.
+# This crate defines its own WorkerLedger / JobRunner traits (see CROSS-CRATE NEEDS);
+# the integrator wires the real ledger + api/browser runners behind them.

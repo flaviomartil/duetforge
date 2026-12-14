@@ -1,0 +1,17 @@
+/target/
+**/target/
+*.rs.bk
+.DS_Store
+# local DuetForge home state (ledger, keys, sessions, profiles) — never commit
+.duetforge/
+ledger.sqlite
+ledger.sqlite-*
+owner_key
+owner.key
+session.json
+session-*.json
+browser-profile/
+receipts/
+reference/
+logs/
+*.log

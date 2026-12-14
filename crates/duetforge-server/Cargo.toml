@@ -1,0 +1,24 @@
+[package]
+name = "duetforge-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "HTTP control plane + SSE (axum)."
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+tracing = { workspace = true }
+# New vs the stub manifest (workspace already declares these): uuid for job ids.
+uuid = { workspace = true }
+duetforge-core = { workspace = true }
+# duetforge-ledger / -chat / -responses intentionally not depended on yet:
+# those crates are still placeholders. This crate defines the JobBackend trait
+# they must implement (see CROSS-CRATE NEEDS in the delivery note).
+
+[dev-dependencies]
+# New dev deps (explicit versions): tower util for ServiceExt::oneshot in tests.
+tower = { version = "0.5", features = ["util"] }
