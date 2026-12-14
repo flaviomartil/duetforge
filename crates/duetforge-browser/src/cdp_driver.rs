@@ -178,12 +178,34 @@ impl CdpDriver {
         serde_json::from_value(v).map_err(|_| BrowserError::PageChanged)
     }
 
+    /// True only when the live browser profile holds a non-empty
+    /// `sessionKey` cookie (CDP sees HttpOnly cookies;
+    /// `document.cookie` never does).
+    async fn has_live_session_key(&self) -> bool {
+        match self.export_cookies().await {
+            Ok(cookies) => cookies
+                .iter()
+                .any(|c| c.name == "sessionKey" && !c.value.trim().is_empty()),
+            Err(_) => false,
+        }
+    }
+
     async fn save_session(&self) -> bool {
         let Some(file) = &self.cfg.session_file else {
             return false;
         };
         match self.export_cookies().await {
             Ok(cookies) => {
+                // Never persist (or overwrite a valid stored session
+                // with) a keyless export: that is what previously
+                // saved a Cloudflare-only session.json and reported
+                // it as authenticated.
+                let has_key = cookies
+                    .iter()
+                    .any(|c| c.name == "sessionKey" && !c.value.trim().is_empty());
+                if !has_key {
+                    return false;
+                }
                 let store = SessionStore::new(file.clone());
                 store
                     .write(StorageState {
@@ -639,17 +661,14 @@ impl BrowserDriver for CdpDriver {
     }
 
     async fn is_authenticated(&self) -> Result<AuthProbe> {
-        // sessionKey present? (session info().authenticated)
-        let has_key = match &self.cfg.session_file {
+        // Authenticated iff a real `sessionKey` credential exists --
+        // in the stored session file or in the live browser profile --
+        // and the login wall is not showing. Merely leaving the login
+        // wall (e.g. a Cloudflare-cleared page) is NOT authentication.
+        let stored_key = match &self.cfg.session_file {
             Some(file) => SessionStore::new(file.clone()).session_key().is_some(),
             None => false,
         };
-        if self.cfg.session_file.is_some() && !has_key {
-            return Ok(AuthProbe {
-                authenticated: false,
-                url: String::new(),
-            });
-        }
         if self.inner.lock().unwrap().page.is_none() {
             self.start().await?;
         }
@@ -663,8 +682,9 @@ impl BrowserDriver for CdpDriver {
             .ok()
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
+        let has_key = stored_key || self.has_live_session_key().await;
         Ok(AuthProbe {
-            authenticated: !on_login,
+            authenticated: has_key && !on_login,
             url: self.page_url().await.unwrap_or(url),
         })
     }
@@ -685,10 +705,21 @@ impl BrowserDriver for CdpDriver {
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
             let url = self.page_url().await.unwrap_or_default();
-            if !on_login && url.contains(&self.cfg.duet_path) {
+            // Success requires a real sessionKey cookie, not just leaving the
+            // login wall / reaching the duet path (a Cloudflare-only profile
+            // can satisfy both without ever authenticating).
+            let probe = self.is_authenticated().await.ok();
+            let has_key = probe
+                .as_ref()
+                .map(|p| p.authenticated)
+                .unwrap_or(false);
+            if !on_login && url.contains(&self.cfg.duet_path) && has_key {
                 let saved = self.save_session().await;
+                // Never report success for a session we did not
+                // persist: callers must not see ok:true (and print
+                // authenticated:true) when saved is false.
                 return Ok(LoginResult {
-                    ok: true,
+                    ok: saved,
                     url,
                     saved,
                 });
@@ -713,7 +744,7 @@ impl BrowserDriver for CdpDriver {
         let mut out = Vec::with_capacity(cookies.len());
         for c in cookies {
             let v = serde_json::to_value(&c).unwrap_or(Value::Null);
-            out.push(Cookie {
+            let cookie = Cookie {
                 name: v
                     .get("name")
                     .and_then(|x| x.as_str())
@@ -739,7 +770,19 @@ impl BrowserDriver for CdpDriver {
                     .get("sameSite")
                     .and_then(|x| x.as_str())
                     .map(|s| s.to_string()),
-            });
+            };
+            // Keep only claude.ai cookies: a fresh profile otherwise saves
+            // Cloudflare-only cookies (__cf_bm, ...) as if it were a session.
+            let domain_ok = match cookie.domain.as_deref() {
+                Some(d) if !d.is_empty() => {
+                    let d = d.trim_start_matches('.');
+                    d == "claude.ai" || d.ends_with(".claude.ai")
+                }
+                _ => false,
+            };
+            if domain_ok {
+                out.push(cookie);
+            }
         }
         Ok(out)
     }

@@ -588,7 +588,7 @@ pub async fn run_login(args: LoginArgs) -> Result<(), InvokeError> {
         );
         let driver = duetforge_browser::cdp_driver::CdpDriver::new(dcfg);
         return match driver.login(std::time::Duration::from_secs(120)).await {
-            Ok(res) if res.ok => {
+            Ok(res) if res.ok && res.saved => {
                 println!(
                     "{}",
                     encode(&json!({
