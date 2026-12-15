@@ -99,7 +99,10 @@ async fn ask_replay_after_completion_does_not_reclick() {
 #[tokio::test]
 async fn ask_send_unconfirmed_is_uncertain_and_never_retried_by_replay() {
     let home = temp_home("unconfirmed");
-    let state = MockState { send_click_ok: false, ..Default::default() };
+    let state = MockState {
+        send_click_ok: false,
+        ..Default::default()
+    };
     let mock = Arc::new(MockDriver::with_state(mock_cfg(&home), state));
     let bridge = bridge_with(&home, mock.clone());
 
@@ -198,7 +201,10 @@ async fn ask_cancelled_before_dispatch_fails_without_starting_turn() {
 #[tokio::test]
 async fn concurrent_ask_is_busy_failed() {
     let home = temp_home("busy");
-    let state = MockState { ask_delay_ms: 400, ..Default::default() };
+    let state = MockState {
+        ask_delay_ms: 400,
+        ..Default::default()
+    };
     let mock = Arc::new(MockDriver::with_state(mock_cfg(&home), state));
     let bridge = bridge_with(&home, mock.clone());
 

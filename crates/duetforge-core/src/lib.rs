@@ -108,9 +108,11 @@ impl Config {
 }
 
 fn dirs_home() -> PathBuf {
-    std::env::var("HOME")
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .filter(|p| !p.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("/root"))
+        .or_else(std::env::home_dir)
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 // ---------------------------------------------------------------- jobs

@@ -358,10 +358,7 @@ fn tcp_execute(
 /// Minimal HTTP/1.1 response reader: status line, headers (<= 64 KiB), then
 /// chunked / content-length / read-to-EOF body framing. Buffered mode caps
 /// the body at `MAX_WIRE + 1` so `validate_response` can reject oversize.
-fn read_response(
-    stream: &mut TcpStream,
-    mut sink: Sink<'_>,
-) -> Result<RawResponse, ClientError> {
+fn read_response(stream: &mut TcpStream, mut sink: Sink<'_>) -> Result<RawResponse, ClientError> {
     let mut reader = std::io::BufReader::new(stream);
     let mut status_line = String::new();
     read_line_capped(&mut reader, &mut status_line, 64 * 1024)

@@ -1412,8 +1412,8 @@ fn forge_view(job: &Job) -> duetforge_mcp::transport::ForgeJobView {
 }
 
 impl duetforge_mcp::transport::ForgeBackend for LedgerForgeBackend {
-// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
-// converting to `async fn` would change the `ForgeBackend` trait signature.
+    // manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+    // converting to `async fn` would change the `ForgeBackend` trait signature.
     #[allow(clippy::manual_async_fn)]
     fn submit_job<'a>(
         &'a self,
@@ -1441,8 +1441,8 @@ impl duetforge_mcp::transport::ForgeBackend for LedgerForgeBackend {
         }
     }
 
-// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
-// converting to `async fn` would change the `ForgeBackend` trait signature.
+    // manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+    // converting to `async fn` would change the `ForgeBackend` trait signature.
     #[allow(clippy::manual_async_fn)]
     fn chat<'a>(
         &'a self,
@@ -1517,8 +1517,8 @@ impl duetforge_mcp::transport::ForgeBackend for LedgerForgeBackend {
         }
     }
 
-// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
-// converting to `async fn` would change the `ForgeBackend` trait signature.
+    // manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+    // converting to `async fn` would change the `ForgeBackend` trait signature.
     #[allow(clippy::manual_async_fn)]
     fn job_status<'a>(
         &'a self,
@@ -1531,8 +1531,8 @@ impl duetforge_mcp::transport::ForgeBackend for LedgerForgeBackend {
         }
     }
 
-// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
-// converting to `async fn` would change the `ForgeBackend` trait signature.
+    // manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+    // converting to `async fn` would change the `ForgeBackend` trait signature.
     #[allow(clippy::manual_async_fn)]
     fn list_jobs<'a>(
         &'a self,

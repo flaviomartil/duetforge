@@ -36,3 +36,5 @@ duetforge-worker = { workspace = true }
 duetforge-browser = { workspace = true }
 duetforge-workspace = { workspace = true }
 duetforge-connect = { workspace = true }
+toml = "0.8"
+tempfile = "3"

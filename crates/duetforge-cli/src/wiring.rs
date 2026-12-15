@@ -289,12 +289,13 @@ pub async fn run_serve(args: ServeArgs) -> Result<(), InvokeError> {
     > = None;
     let mut worker_handle: Option<tokio::task::JoinHandle<()>> = None;
     if core_config.mode == duetforge_core::Mode::Browser {
-        let dcfg = crate::integration::browser_driver_config(
+        let mut dcfg = crate::integration::browser_driver_config(
             &core_config,
             plan.browser_chromium.clone(),
             plan.browser_url.clone(),
             plan.browser_headless,
         );
+        crate::setup::apply(&core_config, &mut dcfg, false)?;
         let driver = std::sync::Arc::new(duetforge_browser::cdp_driver::CdpDriver::new(dcfg));
         let runner = std::sync::Arc::new(crate::integration::BrowserRunner { driver });
         match duetforge_worker::Worker::new(
@@ -529,7 +530,7 @@ pub async fn run_mcp_server(args: McpArgs) -> Result<(), InvokeError> {
         duetforge_core::Mode::Browser => {
             let mut dcfg =
                 crate::integration::browser_driver_config(&config, None, None, args.headless);
-            dcfg.chromium_args.retain(|arg| arg != "--no-sandbox");
+            crate::setup::apply(&config, &mut dcfg, false)?;
             let driver = std::sync::Arc::new(duetforge_browser::cdp_driver::CdpDriver::new(dcfg));
             let chat_engine = std::sync::Arc::new(duetforge_chat::ChatEngine::with_keyless(
                 std::sync::Arc::new(crate::integration::BrowserChatBackend {
@@ -541,12 +542,17 @@ pub async fn run_mcp_server(args: McpArgs) -> Result<(), InvokeError> {
                 store: ledger_store,
                 chat_engine: Some(chat_engine),
             };
-            duetforge_mcp::serve_stdio(
-                crate::integration::BrowserMcpTransport { driver, store },
+            let result = duetforge_mcp::serve_stdio(
+                crate::integration::BrowserMcpTransport {
+                    driver: driver.clone(),
+                    store,
+                },
                 Some(forge),
                 options,
             )
-            .await
+            .await;
+            let _ = duetforge_browser::driver::BrowserDriver::close(driver.as_ref()).await;
+            result
         }
     };
     result.map_err(|e| fault(e.to_string()))
@@ -565,7 +571,7 @@ pub async fn run_login(args: LoginArgs) -> Result<(), InvokeError> {
     }
     let config = duetforge_core::Config::load();
     let store = duetforge_api::SessionStore::from_core_config(&config);
-    if store.session_key().is_some() {
+    if config.mode == duetforge_core::Mode::Api && store.session_key().is_some() {
         println!(
             "{}",
             encode(&json!({
@@ -582,14 +588,17 @@ pub async fn run_login(args: LoginArgs) -> Result<(), InvokeError> {
     }
     if config.mode == duetforge_core::Mode::Browser {
         use duetforge_browser::driver::BrowserDriver as _;
-        let dcfg = crate::integration::browser_driver_config(
+        let mut dcfg = crate::integration::browser_driver_config(
             &config,
             None,
             args.url.clone(),
             args.headless,
         );
+        crate::setup::apply(&config, &mut dcfg, true)?;
         let driver = duetforge_browser::cdp_driver::CdpDriver::new(dcfg);
-        return match driver.login(std::time::Duration::from_secs(120)).await {
+        let login = driver.login(std::time::Duration::from_secs(120)).await;
+        let _ = driver.close().await;
+        return match login {
             Ok(res) if res.ok && res.saved => {
                 println!(
                     "{}",

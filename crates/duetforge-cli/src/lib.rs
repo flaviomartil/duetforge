@@ -10,9 +10,12 @@
 //! `invalid_arguments` (exit 2). Clap parse errors also exit 2.
 
 pub mod args;
+mod browser_detect;
 pub mod client;
 pub mod integration;
 pub mod mcp_compat;
+mod screen;
+mod setup;
 pub mod validate;
 pub mod wiring;
 
@@ -76,6 +79,10 @@ fn submit_value(
 /// delegate to sibling crates' async entry points.
 pub async fn dispatch_forge(cli: ForgeCli) -> i32 {
     match cli.command {
+        ForgeCommand::Setup(a) => match setup::save(a) {
+            Ok(v) => emit_ok(&v),
+            Err(e) => emit_err(&e),
+        },
         ForgeCommand::Mcp(a) => match wiring::run_mcp_server(a).await {
             Ok(()) => 0,
             Err(e) => emit_err(&e),

@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest a specific improvement.
+body:
+- type: markdown
+  attributes:
+    value: Use synthetic data. Omit keys, cookies, browser traces and private messages.
+- type: textarea
+  attributes:
+    label: What problem are you solving?
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Proposed behavior
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Alternatives considered
+  validations:
+    required: true

@@ -73,6 +73,7 @@ impl std::fmt::Display for Provider {
 /// settings, the rest are passed through to Chromium verbatim.
 #[derive(Debug, Clone)]
 pub struct DriverConfig {
+    pub window_bounds: Option<(i32, i32, u32, u32)>,
     pub provider: Provider,
     /// Chromium executable (None = chromiumoxide auto-detection).
     pub chromium: Option<PathBuf>,
@@ -108,6 +109,7 @@ pub fn attach_from_env() -> Option<String> {
 impl DriverConfig {
     pub fn new(provider: Provider, profile_dir: PathBuf, receipts_dir: PathBuf) -> Self {
         DriverConfig {
+            window_bounds: None,
             provider,
             chromium: None,
             attach: attach_from_env(),

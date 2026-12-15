@@ -1,0 +1,17 @@
+enabled: false
+overnight: false
+auto_approve: false
+clients: [codex, claude, kimi, antigravity]
+projects:
+  example:
+    enabled: false
+    mode: improve
+  example-api:
+    enabled: false
+    mode: errors
+blocked_commands:
+  - ssh
+  - scp
+quota:
+  reserve_percent: 25
+  max_spend_percent: 20

@@ -1,38 +1,52 @@
+![DuetForge](docs/assets/duetforge.webp)
+
 # DuetForge
 
-**The Rust engine for Claude Duets:** a single binary that exposes your claude.ai Duets as a complete *control plane* — local HTTP API with an idempotent job ledger, SSE chat, OpenAI-compatible Responses API, CDP browser bridge, remote connector, and a stdio MCP server with 24 tools.
+Run Claude Duets from your terminal, an MCP client or a local HTTP service. One Rust binary manages your browser session, queues jobs and keeps a local SQLite record so you can retry a request without submitting it twice.
 
----
+[Quick start](#quick-start) · [Offline demo](#offline-demo) · [MCP setup](#mcp-mcp) · [HTTP endpoints](#http-endpoints) · [Contributing](#contributing)
 
-## Why DuetForge?
+## Quick start
 
-Managing Duets shouldn't require a Node runtime, hundreds of MB of Playwright, and three different implementations of the same contract. DuetForge condenses everything into a 12-crate workspace (~41.5k lines of Rust), organized around four pillars:
+Install [stable Rust](https://rustup.rs/) and Chrome, Chromium or Opera. For live use you need an account with access to Claude Duets. This is an independent project. Browser automation depends on the Claude web interface and can break when it changes.
 
-1. **Single binary, tokio everywhere** — `cargo build` and you're done: HTTP control plane, SSE, Responses API, and MCP stdio in one process. Browser via native CDP (chromiumoxide), no Playwright. Two provider transports: internal HTTP API (`api`) and CDP browser (`browser`).
-2. **Idempotent job ledger** — SQLite-backed: same key + same body = same job (replay), divergent body = `409`, no key = grouped by the canonical conversation fingerprint. Response replay 10 min, failure replay 60 s, GC after 2 days. Delivery is marked only on flush — a client that disconnects before reading doesn't consume the result. `POST /jobs` requires an `Idempotency-Key`; `504 still_running` comes with `X-Should-Retry: true`.
-3. **Three API faces, one core** — `/jobs` + `/chat` + `/chat/stream` (SSE with a `: waiting` comment every 15 s, `error` and `still_running` in-stream, max 8 streams), `/v1/responses` in the OpenAI format (`--api-product`, `background: true`), and stdio MCP with 24 tools (`duet_*` for sessions/channels/tasks/approvals and `forge_*` for jobs/chat) over the same ledger.
-4. **Real operations** — worker with a 120 s reservation, 1 job per account, local dispatch cap per 5 h, automatic suspension on `uncertain`/`quota_exhausted`/`login_required`, explicit `account-pause/resume`, `connect` that installs the remote connector trio (spec/proxy/OMP), browser or API login, Chrome cookie import, and a home directory with `owner_key` 0600 plus an orphan guard (a home with a ledger but no key won't start — it restores the backup).
-
----
-
-## Quick Start (3 steps)
-
-```bash
-# 1. Build the workspace (12 crates) and install the binary
-cargo build --release && cp target/release/duetforge ~/.local/bin/
-
-# 2. Log in to your Duet (interactive browser or API, per DUETFORGE_MODE)
+```sh
+git clone https://github.com/flaviomartil/duetforge.git
+cd duetforge
+cargo install --locked --path crates/duetforge-cli --bin duetforge
+duetforge setup
 duetforge login
-
-# 3. Start the control plane (+ OpenAI-compatible Responses API)
-duetforge serve --api-product
 ```
 
-> **MCP in any client:** point a stdio server at `duetforge mcp` — the `duet_*` tools operate the local session and `forge_*` talk to the running server.
+Complete sign-in in the dedicated browser window. If your shell cannot find `duetforge`, add `$HOME/.cargo/bin` to PATH.
 
-> **Orphan home:** on the first `serve`/`connect`, `$DUETFORGE_HOME` (default `~/.duetforge`, mode `0700`) receives the owner key (`owner_key`, `0600`, 43 characters).
+| What you want to do | Next step |
+| --- | --- |
+| Connect an MCP client | Use [this stdio configuration](#mcp-mcp) |
+| Start the local API | Run `duetforge serve` on loopback port 8787 |
+| Use the Responses API | Run `duetforge serve --api-product` |
+| Explore commands | Run `duetforge --help` |
 
----
+Keep the browser profile, owner key and session files private. See [security guidance](SECURITY.md) before sharing logs or connecting a browser.
+
+## Offline demo
+
+Try the optional [overnight runner](integrations/overnight/README.md) without an account, API keys or a Rust build. From the repo root on Linux or macOS with Python 3.10+, run
+
+```sh
+python3 integrations/overnight/runner.py --config examples/overnight/config.json --output overnight-demo --dry-run
+cat overnight-demo/REPORT.md
+```
+
+Look for `demo (improve) — completed`. The [sample adapter](examples/overnight/) reads a local JSON request and returns a report without calling Claude. Use a new output directory for each run.
+
+## Contributing
+
+Start with the [contributor guide](CONTRIBUTING.md) or browse [good first issues](https://github.com/flaviomartil/duetforge/labels/good%20first%20issue). You can run the test suite without a Claude account. Ask questions in [the question form](https://github.com/flaviomartil/duetforge/issues/new?template=question.yml) and include a minimal, sanitized example.
+
+## Contributors
+
+Thanks to [everyone who has contributed](https://github.com/flaviomartil/duetforge/graphs/contributors). Documentation fixes, reproducible bug reports and tests are welcome.
 
 ## Architecture
 
@@ -70,19 +84,6 @@ duetforge serve --api-product
 ```
 
 A single durable `LedgerStore` (SQLite in `$DUETFORGE_HOME/ledger.sqlite`) backs the server's `JobBackend`, the Responses API's `JobSink`, the execution loop's `WorkerLedger`, and the MCP's `forge_*` tools — a job submitted on any surface is visible on all (and survives restarts).
-
----
-
-## Installation
-
-Requires a stable Rust toolchain (edition 2021) and, for browser mode, an installed Chromium/Chrome.
-
-```bash
-git clone https://github.com/flaviomartil/duetforge
-cd duetforge
-cargo build --release
-cp target/release/duetforge ~/.local/bin/
-```
 
 ---
 
@@ -136,20 +137,33 @@ Client configuration example (Claude Code / MCP clients):
   "mcpServers": {
     "duetforge": {
       "command": "duetforge",
-      "args": ["mcp"],
-      "env": { "DUETFORGE_HOME": "/home/you/.duetforge", "DUETFORGE_MODE": "browser" }
+      "args": ["mcp"]
     }
   }
 }
 ```
 
-### Attach to your own browser (`DUETFORGE_BROWSER_ATTACH`)
+### Browser setup
 
-By default the browser transport launches a dedicated Chromium with its own profile. To drive a browser you already use and are signed in to, start it with a debugging port and point DuetForge at it:
+In browser mode, run `duetforge setup` once on Windows, macOS or Linux. It saves preferences in `DUETFORGE_HOME/browser.toml`. The default `auto` selection checks the system browser first, then looks for Chrome, Chromium and Opera in that order. DuetForge uses a separate `browser-profile` directory. Sign in there once with `duetforge login`. Your everyday tabs and logins stay separate.
 
 ```bash
-chromium --remote-debugging-port=9222          # or Chrome, Opera, Brave, Edge
-DUETFORGE_BROWSER_ATTACH=http://127.0.0.1:9222 duetforge serve --api-product
+duetforge setup --browser chrome --display native
+duetforge login
+duetforge mcp
+```
+
+`login` opens a visible window by default. For `mcp` and `serve`, `--display auto` looks for an existing monitor named `DuetForge` and falls back to a normal window. `--display virtual` requires that monitor or explicit coordinates. Neither option creates a display. Set `DUETFORGE_DISPLAY_BOUNDS=x,y,width,height` for both setup and runtime to override detection, for example `-1440,0,1440,900`. Window managers may ignore placement. Linux monitor detection uses `xrandr`. Use `--display headless` only when interactive verification is unnecessary.
+
+### Attach to a dedicated browser (`DUETFORGE_BROWSER_ATTACH`)
+
+To reuse a running browser, start a dedicated profile with a local debugging port and save the endpoint. For example, on Linux:
+
+```bash
+chromium --user-data-dir="$HOME/.duetforge/cdp-profile" --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 &
+duetforge setup --browser cdp --attach http://127.0.0.1:9222
+duetforge login
+duetforge mcp
 ```
 
 In attach mode DuetForge opens one tab in that browser, never injects `session.json` cookies into it, and leaves the browser running on shutdown. The variable applies to `serve`, `login` and `mcp` alike. Keep the debugging port on loopback: anyone who can reach it controls the browser.
@@ -234,6 +248,9 @@ Owner (main port, owner bearer when configured; loopback):
 
 ## Environment variables
 
+[.env.example](.env.example) lists safe defaults. Export values in your shell before starting DuetForge. Keep secrets out of the checkout.
+
+
 | Variable | Default | Effect |
 |---|---|---|
 | `DUETFORGE_HOME` | `~/.duetforge` | Private directory (ledger, key, session, profiles) |
@@ -287,7 +304,7 @@ Legacy `DUETOMATION_*` environment flags remain accepted by the CLI.
 
 ```bash
 cargo build --workspace
-cargo test --workspace     # 376 tests, offline (fake/mock drivers)
+cargo test --workspace --locked
 cargo check -p duetforge-server   # quick per-crate verification
 ```
 

@@ -45,6 +45,7 @@ pub struct CdpDriver {
     cfg: DriverConfig,
     receipts: Receipts,
     inner: Mutex<CdpInner>,
+    startup: tokio::sync::Mutex<()>,
     busy: AtomicBool,
     closed: AtomicBool,
 }
@@ -55,6 +56,7 @@ impl CdpDriver {
         CdpDriver {
             cfg,
             receipts,
+            startup: tokio::sync::Mutex::new(()),
             inner: Mutex::new(CdpInner {
                 browser: None,
                 page: None,
@@ -73,6 +75,11 @@ impl CdpDriver {
             .window_size(1440, 900)
             .launch_timeout(Duration::from_secs(35))
             .request_timeout(self.cfg.timeout);
+        if let Some((x, y, width, height)) = self.cfg.window_bounds {
+            builder = builder
+                .window_size(width, height)
+                .arg(format!("--window-position={x},{y}"));
+        }
         if self.cfg.headless {
             builder = builder.new_headless_mode();
         } else {
@@ -171,6 +178,7 @@ impl CdpDriver {
     }
 
     async fn goto_route(&self, route: &str) -> Result<String> {
+        self.start().await?;
         let target = format!(
             "{}{}",
             self.cfg.base_url.trim_end_matches('/'),
@@ -324,6 +332,7 @@ impl BrowserDriver for CdpDriver {
     }
 
     async fn start(&self) -> Result<()> {
+        let _startup = self.startup.lock().await;
         if self.inner.lock().unwrap().page.is_some() {
             return Ok(());
         }

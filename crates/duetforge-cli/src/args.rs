@@ -159,6 +159,8 @@ pub struct ForgeCli {
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum ForgeCommand {
+    #[command(about = "Detect and configure a dedicated browser for login and MCP")]
+    Setup(crate::setup::SetupArgs),
     /// Serve MCP tools over stdio (duetforge-mcp crate).
     Mcp(McpArgs),
     /// Run the HTTP control plane + Responses API in the foreground.

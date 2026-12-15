@@ -54,8 +54,8 @@ impl DuetTransport for FakeTransport {
     fn task_poll_ms(&self) -> u64 {
         1
     }
-// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
-// converting to `async fn` would change the `ForgeBackend` trait signature.
+    // manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+    // converting to `async fn` would change the `ForgeBackend` trait signature.
     #[allow(clippy::manual_async_fn)]
     fn status<'a>(&'a self) -> impl Future<Output = Result<ToolOutcome, ForgeError>> + Send + 'a {
         async move {
@@ -77,10 +77,13 @@ impl DuetTransport for FakeTransport {
     ok_method!(read_thread(channel_id: Option<&'a str>, limit: u64) => json!({"channelId": channel_id, "limit": limit, "count": 0}));
     ok_method!(search_history(query: &'a str, limit: u64) => json!({"query": query, "limit": limit, "count": 0}));
     ok_method!(list_tasks(status: Option<&'a str>) => json!({"status": status, "tasks": [], "count": 0}));
-// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
-// converting to `async fn` would change the `ForgeBackend` trait signature.
+    // manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+    // converting to `async fn` would change the `ForgeBackend` trait signature.
     #[allow(clippy::manual_async_fn)]
-    fn get_task<'a>(&'a self, id: &'a str) -> impl Future<Output = Result<ToolOutcome, ForgeError>> + Send + 'a {
+    fn get_task<'a>(
+        &'a self,
+        id: &'a str,
+    ) -> impl Future<Output = Result<ToolOutcome, ForgeError>> + Send + 'a {
         async move {
             if let Some(out) = self.get_task_override.lock().unwrap().clone() {
                 let _ = id;
@@ -145,8 +148,8 @@ impl FakeForge {
 }
 
 impl ForgeBackend for FakeForge {
-// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
-// converting to `async fn` would change the `ForgeBackend` trait signature.
+    // manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+    // converting to `async fn` would change the `ForgeBackend` trait signature.
     #[allow(clippy::manual_async_fn)]
     fn submit_job<'a>(
         &'a self,
@@ -180,8 +183,8 @@ impl ForgeBackend for FakeForge {
             })
         }
     }
-// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
-// converting to `async fn` would change the `ForgeBackend` trait signature.
+    // manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+    // converting to `async fn` would change the `ForgeBackend` trait signature.
     #[allow(clippy::manual_async_fn)]
     fn job_status<'a>(
         &'a self,
@@ -195,8 +198,8 @@ impl ForgeBackend for FakeForge {
             }
         }
     }
-// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
-// converting to `async fn` would change the `ForgeBackend` trait signature.
+    // manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+    // converting to `async fn` would change the `ForgeBackend` trait signature.
     #[allow(clippy::manual_async_fn)]
     fn list_jobs<'a>(
         &'a self,
