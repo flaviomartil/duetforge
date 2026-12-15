@@ -200,6 +200,12 @@ pub struct McpArgs {
     /// duetforge-mcp tool set (same session as `duetforge-cli mcp`).
     #[arg(long = "compat")]
     pub compat: bool,
+    #[arg(
+        long,
+        conflicts_with = "compat",
+        help = "Launch local Chromium without a window"
+    )]
+    pub headless: bool,
 }
 
 #[derive(Debug, Clone, Parser)]

@@ -141,6 +141,21 @@ fn serve_validation_failure_is_exit_2() {
 }
 
 #[test]
+fn mcp_accepts_headless_and_rejects_it_with_compat() {
+    let (code, stdout, stderr) = run(forge_bin(), &["mcp", "--headless", "--help"], &[], None);
+    assert_eq!(code, 0, "stderr={stderr}");
+    assert!(stdout.contains("--headless"), "stdout={stdout}");
+
+    let (code, stdout, stderr) = run(forge_bin(), &["mcp", "--headless", "--compat"], &[], None);
+    assert_eq!(code, 2, "stderr={stderr}");
+    assert!(stdout.is_empty());
+    assert!(
+        stderr.contains("--headless") && stderr.contains("--compat"),
+        "stderr={stderr}"
+    );
+}
+
+#[test]
 fn compat_mcp_stdio_initialize_ping_then_eof() {
     let frames = concat!(
         "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}\n",

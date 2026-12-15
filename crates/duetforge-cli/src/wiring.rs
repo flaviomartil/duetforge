@@ -527,7 +527,9 @@ pub async fn run_mcp_server(args: McpArgs) -> Result<(), InvokeError> {
             .await
         }
         duetforge_core::Mode::Browser => {
-            let dcfg = crate::integration::browser_driver_config(&config, None, None, false);
+            let mut dcfg =
+                crate::integration::browser_driver_config(&config, None, None, args.headless);
+            dcfg.chromium_args.retain(|arg| arg != "--no-sandbox");
             let driver = std::sync::Arc::new(duetforge_browser::cdp_driver::CdpDriver::new(dcfg));
             let chat_engine = std::sync::Arc::new(duetforge_chat::ChatEngine::with_keyless(
                 std::sync::Arc::new(crate::integration::BrowserChatBackend {

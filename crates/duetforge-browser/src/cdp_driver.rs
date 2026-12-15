@@ -338,6 +338,16 @@ impl BrowserDriver for CdpDriver {
             None => self.launch().await?,
         };
         let handler_task = tokio::spawn(async move { while handler.next().await.is_some() {} });
+        if let (Some(file), None) = (&self.cfg.session_file, &self.cfg.attach) {
+            if let Some(state) = SessionStore::new(file.clone()).read() {
+                if !state.cookies.is_empty() {
+                    browser
+                        .set_cookies(state.cookies.iter().map(cookie_to_param).collect())
+                        .await
+                        .map_err(|e| cdp_err(&e.to_string()))?;
+                }
+            }
+        }
         let page = browser
             .new_page("about:blank")
             .await
@@ -350,15 +360,6 @@ impl BrowserDriver for CdpDriver {
             inner.handler_task = Some(handler_task);
         }
 
-        // Inject cookies from the session file, if present (browser).
-        if let (Some(file), None) = (&self.cfg.session_file, &self.cfg.attach) {
-            let store = SessionStore::new(file.clone());
-            if let Some(state) = store.read() {
-                if !state.cookies.is_empty() {
-                    let _ = self.import_cookies(&state.cookies).await;
-                }
-            }
-        }
         self.goto_url(&self.cfg.url.clone()).await?;
         self.set_code("browser_page_not_ready");
         Ok(())
@@ -686,14 +687,6 @@ impl BrowserDriver for CdpDriver {
     }
 
     async fn is_authenticated(&self) -> Result<AuthProbe> {
-        // Authenticated iff a real `sessionKey` credential exists --
-        // in the stored session file or in the live browser profile --
-        // and the login wall is not showing. Merely leaving the login
-        // wall (e.g. a Cloudflare-cleared page) is NOT authentication.
-        let stored_key = match &self.cfg.session_file {
-            Some(file) => SessionStore::new(file.clone()).session_key().is_some(),
-            None => false,
-        };
         if self.inner.lock().unwrap().page.is_none() {
             self.start().await?;
         }
@@ -707,10 +700,15 @@ impl BrowserDriver for CdpDriver {
             .ok()
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
-        let has_key = stored_key || self.has_live_session_key().await;
+        let facts = self.facts_raw().await?;
+        let authenticated = !on_login
+            && !facts.challenge
+            && !facts.login
+            && facts.composer
+            && self.has_live_session_key().await;
         Ok(AuthProbe {
-            authenticated: has_key && !on_login,
-            url: self.page_url().await.unwrap_or(url),
+            authenticated,
+            url: facts.href,
         })
     }
 
@@ -747,6 +745,9 @@ impl BrowserDriver for CdpDriver {
                 });
             }
             if std::time::Instant::now() >= deadline {
+                if self.facts_raw().await.is_ok_and(|facts| facts.challenge) {
+                    return Err(BrowserError::HumanCheckRequired);
+                }
                 return Ok(LoginResult {
                     ok: false,
                     url,
