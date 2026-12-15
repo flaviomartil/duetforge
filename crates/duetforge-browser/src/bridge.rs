@@ -413,6 +413,7 @@ impl BrowserBridge {
         let mut cfg = DriverConfig {
             provider: self.provider,
             chromium: Some(self.chromium.clone()),
+            attach: crate::driver::attach_from_env(),
             profile_dir: layout.profile.clone(),
             receipts_dir: layout.receipts.clone(),
             url: self.url.clone(),

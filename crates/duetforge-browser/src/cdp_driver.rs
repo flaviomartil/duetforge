@@ -67,6 +67,49 @@ impl CdpDriver {
         }
     }
 
+    async fn launch(&self) -> Result<(Browser, chromiumoxide::Handler)> {
+        let mut builder = BrowserConfig::builder()
+            .user_data_dir(self.cfg.profile_dir.clone())
+            .window_size(1440, 900)
+            .launch_timeout(Duration::from_secs(35))
+            .request_timeout(self.cfg.timeout);
+        if self.cfg.headless {
+            builder = builder.new_headless_mode();
+        } else {
+            builder = builder.with_head();
+        }
+        // Lift sandbox/headless flags out of chromium_args (core Config
+        // ships "--headless=new" + "--no-sandbox"); pass the rest through.
+        let mut extra_args: Vec<String> = Vec::new();
+        for arg in &self.cfg.chromium_args {
+            if arg == "--no-sandbox" {
+                builder = builder.no_sandbox();
+            } else if arg.starts_with("--headless") {
+                // already mapped above
+            } else {
+                extra_args.push(arg.clone());
+            }
+        }
+        // Fixed launch args from browser_driver.mjs CdpPipe.launch.
+        for arg in [
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-dev-shm-usage",
+            "--disable-background-networking",
+        ] {
+            builder = builder.arg(arg);
+        }
+        builder = builder.args(extra_args);
+        if let Some(chromium) = &self.cfg.chromium {
+            builder = builder.chrome_executable(chromium.clone());
+        }
+        let config = builder.build().map_err(|_| BrowserError::ChromiumMissing)?;
+        Browser::launch(config).await.map_err(|e| {
+            tracing::warn!(error = %e, "chromium launch failed");
+            BrowserError::DriverUnavailable
+        })
+    }
+
     fn set_code(&self, code: &str) {
         self.inner.lock().unwrap().last_code = code.to_string();
     }
@@ -287,46 +330,13 @@ impl BrowserDriver for CdpDriver {
         if self.closed.load(Ordering::SeqCst) {
             return Err(BrowserError::Closed);
         }
-        let mut builder = BrowserConfig::builder()
-            .user_data_dir(self.cfg.profile_dir.clone())
-            .window_size(1440, 900)
-            .launch_timeout(Duration::from_secs(35))
-            .request_timeout(self.cfg.timeout);
-        if self.cfg.headless {
-            builder = builder.new_headless_mode();
-        } else {
-            builder = builder.with_head();
-        }
-        // Lift sandbox/headless flags out of chromium_args (core Config
-        // ships "--headless=new" + "--no-sandbox"); pass the rest through.
-        let mut extra_args: Vec<String> = Vec::new();
-        for arg in &self.cfg.chromium_args {
-            if arg == "--no-sandbox" {
-                builder = builder.no_sandbox();
-            } else if arg.starts_with("--headless") {
-                // already mapped above
-            } else {
-                extra_args.push(arg.clone());
-            }
-        }
-        // Fixed launch args from browser_driver.mjs CdpPipe.launch.
-        for arg in [
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--disable-dev-shm-usage",
-            "--disable-background-networking",
-        ] {
-            builder = builder.arg(arg);
-        }
-        builder = builder.args(extra_args);
-        if let Some(chromium) = &self.cfg.chromium {
-            builder = builder.chrome_executable(chromium.clone());
-        }
-        let config = builder.build().map_err(|_| BrowserError::ChromiumMissing)?;
-        let (browser, mut handler) = Browser::launch(config).await.map_err(|e| {
-            tracing::warn!(error = %e, "chromium launch failed");
-            BrowserError::DriverUnavailable
-        })?;
+        let (browser, mut handler) = match &self.cfg.attach {
+            Some(url) => Browser::connect(url.as_str()).await.map_err(|e| {
+                tracing::warn!(error = %e, "browser attach failed");
+                BrowserError::DriverUnavailable
+            })?,
+            None => self.launch().await?,
+        };
         let handler_task = tokio::spawn(async move { while handler.next().await.is_some() {} });
         let page = browser
             .new_page("about:blank")
@@ -341,7 +351,7 @@ impl BrowserDriver for CdpDriver {
         }
 
         // Inject cookies from the session file, if present (browser).
-        if let Some(file) = &self.cfg.session_file {
+        if let (Some(file), None) = (&self.cfg.session_file, &self.cfg.attach) {
             let store = SessionStore::new(file.clone());
             if let Some(state) = store.read() {
                 if !state.cookies.is_empty() {
@@ -805,7 +815,9 @@ impl BrowserDriver for CdpDriver {
             let _ = page.close().await;
         }
         if let Some(mut b) = browser {
-            let _ = b.close().await;
+            if self.cfg.attach.is_none() {
+                let _ = b.close().await;
+            }
         }
         if let Some(t) = task {
             t.abort();

@@ -76,6 +76,9 @@ pub struct DriverConfig {
     pub provider: Provider,
     /// Chromium executable (None = chromiumoxide auto-detection).
     pub chromium: Option<PathBuf>,
+    /// CDP endpoint of an already running browser (`DUETFORGE_BROWSER_ATTACH`);
+    /// when set, nothing is launched and the session file is not injected.
+    pub attach: Option<String>,
     pub profile_dir: PathBuf,
     pub receipts_dir: PathBuf,
     /// Canonical start URL (already validated by `provider_url`).
@@ -95,11 +98,19 @@ pub struct DriverConfig {
     pub stable_ms: u64,
 }
 
+pub fn attach_from_env() -> Option<String> {
+    std::env::var("DUETFORGE_BROWSER_ATTACH")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
 impl DriverConfig {
     pub fn new(provider: Provider, profile_dir: PathBuf, receipts_dir: PathBuf) -> Self {
         DriverConfig {
             provider,
             chromium: None,
+            attach: attach_from_env(),
             profile_dir,
             receipts_dir,
             url: provider.default_url().to_string(),

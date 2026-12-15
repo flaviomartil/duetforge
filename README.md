@@ -143,6 +143,17 @@ Client configuration example (Claude Code / MCP clients):
 }
 ```
 
+### Attach to your own browser (`DUETFORGE_BROWSER_ATTACH`)
+
+By default the browser transport launches a dedicated Chromium with its own profile. To drive a browser you already use and are signed in to, start it with a debugging port and point DuetForge at it:
+
+```bash
+chromium --remote-debugging-port=9222          # or Chrome, Opera, Brave, Edge
+DUETFORGE_BROWSER_ATTACH=http://127.0.0.1:9222 duetforge serve --api-product
+```
+
+In attach mode DuetForge opens one tab in that browser, never injects `session.json` cookies into it, and leaves the browser running on shutdown. The variable applies to `serve`, `login` and `mcp` alike. Keep the debugging port on loopback: anyone who can reach it controls the browser.
+
 ### CLI (`chat`, `submit`, `status`, …)
 
 ```bash
@@ -231,6 +242,7 @@ Owner (main port, owner bearer when configured; loopback):
 | `DUETFORGE_MODE` | `browser` | `browser` (CDP) or `api` (internal HTTP) |
 | `DUETFORGE_DUET_CAP` | — | Local cap of assignments/5h per account |
 | `DUETFORGE_API_BASE` | `https://claude.ai` | Internal API base (api mode) |
+| `DUETFORGE_BROWSER_ATTACH` | — | CDP endpoint of a browser you already run (e.g. `http://127.0.0.1:9222`); attaches instead of launching Chromium |
 | `DUETFORGE_PROVIDER` | `duetomation` | `duetomation` or `musemation` (browser mode) |
 | `DUET_COOKIE_EXPORT` | — | Auto-import cookies on MCP start |
 | `DUET_LOG_LEVEL` | — | MCP log level |
