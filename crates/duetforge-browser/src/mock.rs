@@ -164,7 +164,7 @@ impl MockDriver {
 
     pub fn with_state(cfg: DriverConfig, state: MockState) -> Self {
         let d = MockDriver::new(cfg);
- *d.state.lock().unwrap() = state;
+        *d.state.lock().unwrap() = state;
         d
     }
 
@@ -188,7 +188,7 @@ impl MockDriver {
     }
 
     pub fn max_concurrent_asks(&self) -> usize {
- *self.max_active_asks.lock().unwrap()
+        *self.max_active_asks.lock().unwrap()
     }
 
     pub fn cfg(&self) -> &DriverConfig {
@@ -200,7 +200,7 @@ impl MockDriver {
     }
 
     fn set_code(&self, code: &str) {
- *self.last_code.lock().unwrap() = code.to_string();
+        *self.last_code.lock().unwrap() = code.to_string();
     }
 }
 
@@ -421,9 +421,9 @@ impl BrowserDriver for MockDriver {
         }
         {
             let mut active = self.active_asks.lock().unwrap();
- *active += 1;
+            *active += 1;
             let mut max = self.max_active_asks.lock().unwrap();
- *max = (*max).max(*active);
+            *max = (*max).max(*active);
         }
         let delay = self.state.lock().unwrap().ask_delay_ms;
         if delay > 0 {
@@ -441,7 +441,7 @@ impl BrowserDriver for MockDriver {
         .await;
         {
             let mut active = self.active_asks.lock().unwrap();
- *active = active.saturating_sub(1);
+            *active = active.saturating_sub(1);
         }
         self.busy.store(false, Ordering::SeqCst);
         if let Some(code) = &reply.code {

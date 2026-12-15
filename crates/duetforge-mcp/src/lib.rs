@@ -2,8 +2,8 @@
 //!
 //! Behavioral implementation of `*`:
 //! - 20 Duet tools (`duet_status` … `duet_calibrate`) in three groups
-//! (session, workspace, diagnostics), plus 4 new forge tools
-//! (`forge_submit_job`, `forge_chat`, `forge_job_status`, `forge_list_jobs`).
+//!   (session, workspace, diagnostics), plus 4 new forge tools
+//!   (`forge_submit_job`, `forge_chat`, `forge_job_status`, `forge_list_jobs`).
 //! - 3 prompts (`duet-brief-summary`, `duet-approval-sweep`, `duet-task-status`).
 //! - 2 resources (`claude-duet://selectors`, `claude-duet://status`).
 //! - `render`/`safe` outcome normalisation, stderr JSON logging.

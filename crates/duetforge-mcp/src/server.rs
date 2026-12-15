@@ -418,9 +418,8 @@ impl<T: DuetTransport, F: ForgeBackend> DuetForgeMcpServer<T, F> {
             catalog::SELECTORS_URI => {
                 let memory_view = serde_json::to_string_pretty(&selectors::calibration_view())
                     .unwrap_or_else(|_| "{}".to_string());
-                let text = format!(
-                    "(selectors unavailable)\n\n--- in-memory view ---\n{memory_view}"
-                );
+                let text =
+                    format!("(selectors unavailable)\n\n--- in-memory view ---\n{memory_view}");
                 vec![ResourceContents::TextResourceContents {
                     uri: uri.to_string(),
                     mime_type: Some("text/plain".to_string()),
@@ -460,7 +459,7 @@ impl<T: DuetTransport, F: ForgeBackend> DuetForgeMcpServer<T, F> {
 }
 
 /// Every params struct exposes its zod replay as an inherent
-/// `validate()` in [`crate::params`]; [`Self::parse`] bounds itself to
+/// `validate()` in [`crate::params`]; `parse` bounds itself to
 /// types implementing this trait, and each impl below delegates to the
 /// inherent method (inherent methods win method resolution, so
 /// `self.validate()` inside the impl is the params.rs replay).

@@ -116,7 +116,7 @@ const MAX_DEPTH: usize = 256;
 
 fn skip_ws(b: &[u8], pos: &mut usize) {
     while *pos < b.len() && matches!(b[*pos], b' ' | b'\t' | b'\n' | b'\r') {
- *pos += 1;
+        *pos += 1;
     }
 }
 
@@ -146,7 +146,7 @@ fn check_object(b: &[u8], pos: &mut usize, depth: usize) -> Result<(), String> {
     let mut seen: HashSet<String> = HashSet::new();
     skip_ws(b, pos);
     if b.get(*pos) == Some(&b'}') {
- *pos += 1;
+        *pos += 1;
         return Ok(());
     }
     loop {
@@ -162,13 +162,13 @@ fn check_object(b: &[u8], pos: &mut usize, depth: usize) -> Result<(), String> {
         if b.get(*pos) != Some(&b':') {
             return Err("expected :".into());
         }
- *pos += 1;
+        *pos += 1;
         check_value(b, pos, depth + 1)?;
         skip_ws(b, pos);
         match b.get(*pos) {
             Some(b',') => *pos += 1,
             Some(b'}') => {
- *pos += 1;
+                *pos += 1;
                 return Ok(());
             }
             _ => return Err("expected , or }".into()),
@@ -180,7 +180,7 @@ fn check_array(b: &[u8], pos: &mut usize, depth: usize) -> Result<(), String> {
     *pos += 1; // '['
     skip_ws(b, pos);
     if b.get(*pos) == Some(&b']') {
- *pos += 1;
+        *pos += 1;
         return Ok(());
     }
     loop {
@@ -189,7 +189,7 @@ fn check_array(b: &[u8], pos: &mut usize, depth: usize) -> Result<(), String> {
         match b.get(*pos) {
             Some(b',') => *pos += 1,
             Some(b']') => {
- *pos += 1;
+                *pos += 1;
                 return Ok(());
             }
             _ => return Err("expected , or ]".into()),
@@ -199,7 +199,7 @@ fn check_array(b: &[u8], pos: &mut usize, depth: usize) -> Result<(), String> {
 
 fn check_lit(b: &[u8], pos: &mut usize, lit: &str) -> Result<(), String> {
     if b[*pos..].starts_with(lit.as_bytes()) {
- *pos += lit.len();
+        *pos += lit.len();
         Ok(())
     } else {
         Err("bad literal".into())
@@ -212,33 +212,33 @@ fn check_number(b: &[u8], pos: &mut usize) -> Result<(), String> {
     // as a number continuation, and the caller sees trailing garbage.
     let start = *pos;
     if b.get(*pos) == Some(&b'-') {
- *pos += 1;
+        *pos += 1;
     }
     let digits_start = *pos;
     while *pos < b.len() && b[*pos].is_ascii_digit() {
- *pos += 1;
+        *pos += 1;
     }
     if *pos == digits_start {
         return Err("bad number".into());
     }
     if b.get(*pos) == Some(&b'.') {
- *pos += 1;
+        *pos += 1;
         let frac_start = *pos;
         while *pos < b.len() && b[*pos].is_ascii_digit() {
- *pos += 1;
+            *pos += 1;
         }
         if *pos == frac_start {
             return Err("bad number".into());
         }
     }
     if matches!(b.get(*pos), Some(b'e') | Some(b'E')) {
- *pos += 1;
+        *pos += 1;
         if matches!(b.get(*pos), Some(b'+') | Some(b'-')) {
- *pos += 1;
+            *pos += 1;
         }
         let exp_start = *pos;
         while *pos < b.len() && b[*pos].is_ascii_digit() {
- *pos += 1;
+            *pos += 1;
         }
         if *pos == exp_start {
             return Err("bad number".into());
@@ -258,16 +258,16 @@ pub fn decode_string(b: &[u8], pos: &mut usize) -> Result<String, String> {
     if b.get(*pos) != Some(&b'"') {
         return Err("expected string".into());
     }
- *pos += 1;
+    *pos += 1;
     let mut out = String::new();
     loop {
         let c = *b.get(*pos).ok_or("unterminated string")?;
- *pos += 1;
+        *pos += 1;
         match c {
             b'"' => return Ok(out),
             b'\\' => {
                 let e = *b.get(*pos).ok_or("unterminated escape")?;
- *pos += 1;
+                *pos += 1;
                 match e {
                     b'"' => out.push('"'),
                     b'\\' => out.push('\\'),
@@ -284,7 +284,7 @@ pub fn decode_string(b: &[u8], pos: &mut usize) -> Result<String, String> {
                             && b.get(*pos + 1) == Some(&b'u')
                         {
                             let save = *pos;
- *pos += 2;
+                            *pos += 2;
                             match hex4(b, pos) {
                                 Ok(lo) if (0xDC00..0xE000).contains(&lo) => {
                                     let cp = 0x10000
@@ -293,7 +293,7 @@ pub fn decode_string(b: &[u8], pos: &mut usize) -> Result<String, String> {
                                     out.push(char::from_u32(cp).unwrap_or('\u{FFFD}'));
                                 }
                                 _ => {
- *pos = save;
+                                    *pos = save;
                                     out.push('\u{FFFD}');
                                 }
                             }
@@ -312,7 +312,7 @@ pub fn decode_string(b: &[u8], pos: &mut usize) -> Result<String, String> {
                 let end = (start + width).min(b.len());
                 let s = std::str::from_utf8(&b[start..end]).map_err(|_| "bad utf-8".to_string())?;
                 out.push_str(s);
- *pos = end;
+                *pos = end;
             }
         }
     }
@@ -334,7 +334,7 @@ fn hex4(b: &[u8], pos: &mut usize) -> Result<u16, String> {
     let mut v: u16 = 0;
     for _ in 0..4 {
         let c = *b.get(*pos).ok_or("short \\u escape")?;
- *pos += 1;
+        *pos += 1;
         let d = match c {
             b'0'..=b'9' => c - b'0',
             b'a'..=b'f' => c - b'a' + 10,

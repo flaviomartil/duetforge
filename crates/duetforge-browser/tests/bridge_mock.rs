@@ -34,7 +34,7 @@ fn chromium() -> PathBuf {
     std::env::current_exe().unwrap()
 }
 
-fn mock_cfg(home: &PathBuf) -> DriverConfig {
+fn mock_cfg(home: &std::path::Path) -> DriverConfig {
     let mut cfg = DriverConfig::new(
         Provider::Duetomation,
         home.join("profile"),
@@ -45,8 +45,8 @@ fn mock_cfg(home: &PathBuf) -> DriverConfig {
     cfg
 }
 
-fn bridge_with(home: &PathBuf, mock: Arc<MockDriver>) -> Arc<BrowserBridge> {
-    let mut cfg = BridgeConfig::new(Provider::Duetomation, home.clone(), chromium());
+fn bridge_with(home: &std::path::Path, mock: Arc<MockDriver>) -> Arc<BrowserBridge> {
+    let mut cfg = BridgeConfig::new(Provider::Duetomation, home.to_path_buf(), chromium());
     cfg.url = Some("https://claude.ai/duet/chan_12345678".into());
     Arc::new(BrowserBridge::new(cfg, factory_from(mock)).unwrap())
 }
@@ -99,8 +99,7 @@ async fn ask_replay_after_completion_does_not_reclick() {
 #[tokio::test]
 async fn ask_send_unconfirmed_is_uncertain_and_never_retried_by_replay() {
     let home = temp_home("unconfirmed");
-    let mut state = MockState::default();
-    state.send_click_ok = false;
+    let state = MockState { send_click_ok: false, ..Default::default() };
     let mock = Arc::new(MockDriver::with_state(mock_cfg(&home), state));
     let bridge = bridge_with(&home, mock.clone());
 
@@ -199,8 +198,7 @@ async fn ask_cancelled_before_dispatch_fails_without_starting_turn() {
 #[tokio::test]
 async fn concurrent_ask_is_busy_failed() {
     let home = temp_home("busy");
-    let mut state = MockState::default();
-    state.ask_delay_ms = 400;
+    let state = MockState { ask_delay_ms: 400, ..Default::default() };
     let mock = Arc::new(MockDriver::with_state(mock_cfg(&home), state));
     let bridge = bridge_with(&home, mock.clone());
 

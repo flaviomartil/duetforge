@@ -2,11 +2,9 @@
 //!
 //! `connect()` / `disconnect()` are the symmetric pair the DuetForge spec
 //! asks for. `connect` installs three artifacts in the forge home:
-//! 1. the connector registration spec (`connector.openapi.json`),
-//! 2. the HTTPS proxy path (`https-proxy.json`: `https://<host>` and the
-//! remote MCP URL `https://<host>/mcp`, only when a host is given —
-//! the `prepare` writes a placeholder spec host otherwise and
-//! never invents a live proxy),
+//! 1. the connector registration spec (`connector.openapi.json`);
+//! 2. the HTTPS proxy path (`https-proxy.json`): `https://<host>` plus,
+//!    when a host is given, the remote MCP URL `https://<host>/mcp`;
 //! 3. the OMP entry (`omp.json`, the `mcpServers.duetforge` fragment).
 //!
 //! `disconnect()` removes exactly those three (the OMP *entry*, preserving
@@ -182,7 +180,7 @@ fn euid() -> Option<u32> {
 /// `connect.verify_file`: only the owner's private regular file — no
 /// symlinks, no group/other access bits, exactly one hard link.
 pub fn verify_file(path: &Path) -> Result<()> {
-    let md = std::fs::symlink_metadata(path).map_err(|e| ConnectError::Io(e))?;
+    let md = std::fs::symlink_metadata(path).map_err(ConnectError::Io)?;
     let ft = md.file_type();
     if ft.is_symlink() {
         return Err(invalid_file(path, "symlink"));
@@ -257,7 +255,7 @@ pub fn fragment_update(
                     return Err(changed_err());
                 }
             }
- *data = forms[0].clone();
+            *data = forms[0].clone();
         }
     }
     if canonical(&old) == canonical(data) {
@@ -666,11 +664,9 @@ pub fn connector_spec(host: &str, tools: &[ConnectorTool], skills: bool) -> Resu
         }
         let mut shape = Map::new();
         shape.insert("type".into(), s("object"));
-        if let Some(p) = payloads.get(&t.name) {
-            if let Value::Object(pm) = p {
-                for (k, v) in pm {
-                    shape.insert(k.clone(), v.clone());
-                }
+        if let Some(Value::Object(pm)) = payloads.get(&t.name) {
+            for (k, v) in pm {
+                shape.insert(k.clone(), v.clone());
             }
         }
         let mut media = Map::new();

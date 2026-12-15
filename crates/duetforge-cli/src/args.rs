@@ -1,12 +1,12 @@
 //! Clap surfaces for both binaries.
 //!
 //! - `duetforge` (`ForgeCli`): the forge-native command set — `mcp`, `serve`,
-//! `chat`, `submit`, `status`, `login`, `import-cookies`, plus the owner
-//! client verbs (`get`, `cancel`, `runs`, `accounts`, `account-pause`,
-//! `account-resume`, `quota`) shared with the compat binary.
+//!   `chat`, `submit`, `status`, `login`, `import-cookies`, plus the owner
+//!   client verbs (`get`, `cancel`, `runs`, `accounts`, `account-pause`,
+//!   `account-resume`, `quota`) shared with the compat binary.
 //! - `duetforge-cli` (`CompatCli`): exact implementation of `client`'s argparse
-//! surface (same subcommands and flags), so existing scripts move over by
-//! swapping the binary name.
+//!   surface (same subcommands and flags), so existing scripts move over by
+//!   swapping the binary name.
 //!
 //! Range/type rules that enforced inside `invoke` (ttl 5..=86400,
 //! wait 1..=25,...) stay runtime checks in `client::invoke_with` so the

@@ -27,7 +27,7 @@ fn serve_once(response: Vec<u8>) -> (u16, Arc<Mutex<Option<Recorded>>>) {
     thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
         let rec = read_request(&mut stream);
- *slot.lock().unwrap() = Some(rec);
+        *slot.lock().unwrap() = Some(rec);
         stream.write_all(&response).unwrap();
         stream.flush().unwrap();
     });

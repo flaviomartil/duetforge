@@ -51,6 +51,7 @@ pub mod routes {
 }
 
 /// CSS selectors used by the browser driver. Implementation of `SELECTORS`.
+#[allow(clippy::module_name_repetitions, clippy::module_inception)] // name mirrors the public `selectors` namespace
 pub mod selectors {
     /// Root marker proving we landed inside Duet and not a login wall.
     pub const APP_ROOT: &str =

@@ -1,21 +1,21 @@
 //! Wiring from CLI args to sibling crates, plus the `chat` HTTP path.
 //!
 //! - `serve` composes `duetforge_server::serve` over the durable
-//! `LedgerStore` (`crate::integration`, wave 2): jobs survive restart,
-//! the Responses subtree mounts when `--api-product` is set (behind
-//! the owner guard), and in browser mode a local worker loop executes
-//! queued jobs through the CDP driver. The connector listener on
-//! `--worker-port` (remote workers) remains pending composition and is
-//! stated on stderr at startup, never hidden.
+//!   `LedgerStore` (`crate::integration`, wave 2): jobs survive restart,
+//!   the Responses subtree mounts when `--api-product` is set (behind
+//!   the owner guard), and in browser mode a local worker loop executes
+//!   queued jobs through the CDP driver. The connector listener on
+//!   `--worker-port` (remote workers) remains pending composition and is
+//!   stated on stderr at startup, never hidden.
 //! - `mcp` adapts `duetforge_api` transports (api mode) or the real
-//! browser driver (`BrowserMcpTransport`, browser mode) to
-//! `duetforge_mcp::transport::DuetTransport`, with a ledger+chat
-//! `ForgeBackend` for the `forge_*` tools.
+//!   browser driver (`BrowserMcpTransport`, browser mode) to
+//!   `duetforge_mcp::transport::DuetTransport`, with a ledger+chat
+//!   `ForgeBackend` for the `forge_*` tools.
 //! - `login`: api mode reports an existing session; browser mode runs
-//! the interactive CDP login.
+//!   the interactive CDP login.
 //! - `import-cookies` uses `duetforge_api::import_chrome_cookie_export`.
-//! `validate_serve` is a faithful implementation of server's `parser.error` rules
-//! and runs before any delegation.
+//!   `validate_serve` is a faithful implementation of server's `parser.error` rules
+//!   and runs before any delegation.
 
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -374,7 +374,7 @@ async fn shutdown_signal() {
 /// `duetforge connect`: initialize/open the home (orphan guard), install
 /// the connector trio (spec / https-proxy / OMP entry) via
 /// `duetforge_connect::connect`, print the result, then — unless
-/// `--prepare` — serve in api-product mode on the given ports. 
+/// `--prepare` — serve in api-product mode on the given ports.
 /// `connect` parity, minus `--check` (its capabilities shape is the
 /// The server's; the forge capabilities document is forge-native).
 pub async fn run_connect(args: ConnectArgs) -> Result<(), InvokeError> {
@@ -697,11 +697,11 @@ use duetforge_api::DuetTransport as _;
 macro_rules! impl_api_adapter {
     ($t:ty) => {
         impl duetforge_mcp::transport::DuetTransport for ApiTransportAdapter<$t> {
-    fn mode<'a>(&'a self) -> duetforge_core::Mode {
+    fn mode(&self) -> duetforge_core::Mode {
         self.mode
     }
 
-    fn task_poll_ms<'a>(&'a self) -> u64 {
+    fn task_poll_ms(&self) -> u64 {
         self.inner.task_poll_ms()
     }
 

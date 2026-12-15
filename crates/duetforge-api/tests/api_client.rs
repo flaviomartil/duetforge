@@ -34,7 +34,7 @@ impl FakeExecutor {
     }
     fn with_fallback(resp: HttpResponse) -> Self {
         let f = Self::new(vec![]);
- *f.inner.fallback.lock().unwrap() = Some(resp);
+        *f.inner.fallback.lock().unwrap() = Some(resp);
         f
     }
     fn requests(&self) -> Vec<HttpRequest> {
@@ -190,7 +190,7 @@ async fn response_wire_cap_boundary() {
     // Exactly at cap: valid JSON string body -> ok.
     let mut at_cap = Vec::with_capacity(MAX_WIRE_BYTES);
     at_cap.push(b'"');
-    at_cap.extend(std::iter::repeat(b'a').take(MAX_WIRE_BYTES - 2));
+    at_cap.extend(std::iter::repeat_n(b'a', MAX_WIRE_BYTES - 2));
     at_cap.push(b'"');
     assert_eq!(at_cap.len(), MAX_WIRE_BYTES);
     let mut over = at_cap.clone();

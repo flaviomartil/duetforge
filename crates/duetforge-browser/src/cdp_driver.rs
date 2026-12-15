@@ -88,7 +88,7 @@ impl CdpDriver {
             .return_by_value(true)
             .user_gesture(false)
             .build()
-            .map_err(|e| BrowserError::Cdp(e))?;
+            .map_err(BrowserError::Cdp)?;
         let result = page
             .evaluate(params)
             .await
@@ -709,10 +709,7 @@ impl BrowserDriver for CdpDriver {
             // login wall / reaching the duet path (a Cloudflare-only profile
             // can satisfy both without ever authenticating).
             let probe = self.is_authenticated().await.ok();
-            let has_key = probe
-                .as_ref()
-                .map(|p| p.authenticated)
-                .unwrap_or(false);
+            let has_key = probe.as_ref().map(|p| p.authenticated).unwrap_or(false);
             if !on_login && url.contains(&self.cfg.duet_path) && has_key {
                 let saved = self.save_session().await;
                 // Never report success for a session we did not

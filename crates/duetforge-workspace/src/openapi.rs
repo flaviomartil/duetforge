@@ -95,7 +95,7 @@ impl WorkspaceGrant {
 
     /// Whether this grant covers a named tool (workspace `allows`).
     pub fn allows(&self, name: &str) -> bool {
- *self >= Self::tool_level(name)
+        *self >= Self::tool_level(name)
     }
 }
 

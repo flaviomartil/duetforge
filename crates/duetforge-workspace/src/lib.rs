@@ -561,12 +561,12 @@ fn fill_random(buf: &mut [u8]) -> std::io::Result<()> {
 /// RFC 4648 base64url without padding.
 pub fn base64url_nopad(data: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let mut out = String::with_capacity((data.len() * 4 + 2) / 3);
+    let mut out = String::with_capacity((data.len() * 4).div_ceil(3));
     for chunk in data.chunks(3) {
         let b = [
             chunk[0] as u32,
- *chunk.get(1).unwrap_or(&0) as u32,
- *chunk.get(2).unwrap_or(&0) as u32,
+            *chunk.get(1).unwrap_or(&0) as u32,
+            *chunk.get(2).unwrap_or(&0) as u32,
         ];
         let n = (b[0] << 16) | (b[1] << 8) | b[2];
         out.push(ALPHABET[(n >> 18) as usize & 63] as char);

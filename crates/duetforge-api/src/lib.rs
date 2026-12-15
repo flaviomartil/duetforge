@@ -2,9 +2,9 @@
 //!
 //! Spec: `{api,session,cookies,driver}`
 //! + `{client,api_product}` (see module docs for
-//! which parts of client are adopted: prompt validation, wire cap).
-//! The `api_product` server-surface (models/readiness routes) belongs to
-//! duetforge-responses/server, not this crate.
+//!   which parts of client are adopted: prompt validation, wire cap).
+//!   The `api_product` server-surface (models/readiness routes) belongs to
+//!   duetforge-responses/server, not this crate.
 //!
 //! Shape parity with TS `ApiResult<T>`: HTTP-level failures are in-band
 //! (`ok: false`, `status`, `error`, `url`, tolerant `data`); `Err` is only

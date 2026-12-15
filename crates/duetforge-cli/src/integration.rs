@@ -1,20 +1,20 @@
 //! Wave-2 integration composition: one durable store behind every surface.
 //!
 //! - [`LedgerStore`] implements the server `JobBackend`, the responses
-//! `JobSink`, and the worker `WorkerLedger` over a single
-//! `duetforge_ledger::Ledger`, so a job submitted through any surface is
-//! visible (and durable) through all of them. Auto-key (keyless)
-//! identity lives here too, on top of the ledger's replay windows.
+//!   `JobSink`, and the worker `WorkerLedger` over a single
+//!   `duetforge_ledger::Ledger`, so a job submitted through any surface is
+//!   visible (and durable) through all of them. Auto-key (keyless)
+//!   identity lives here too, on top of the ledger's replay windows.
 //! - [`BrowserRunner`] / [`ApiRunner`] execute worker jobs through the
-//! browser CDP driver (`ask`) or the internal API client
-//! (send + thread poll, conservative: unconfirmed answers are
-//! `Uncertain`, never fabricated).
+//!   browser CDP driver (`ask`) or the internal API client
+//!   (send + thread poll, conservative: unconfirmed answers are
+//!   `Uncertain`, never fabricated).
 //! - [`BrowserChatBackend`] / [`ApiChatBackend`] give the chat engine the
-//! same executors; [`LedgerForgeBackend`] wires the MCP `forge_*` tools
-//! to the ledger + chat engine.
+//!   same executors; [`LedgerForgeBackend`] wires the MCP `forge_*` tools
+//!   to the ledger + chat engine.
 //! - [`BrowserMcpTransport`] adapts the real browser driver to the MCP
-//! `DuetTransport` trait (replacing the api crate's pending placeholder
-//! in browser mode).
+//!   `DuetTransport` trait (replacing the api crate's pending placeholder
+//!   in browser mode).
 //!
 //! Known lossy seams (core `Job` has no model/role/workspace/ttl fields):
 //! stored jobs reconstructed from ledger rows use model `duetforge`,
@@ -679,7 +679,7 @@ impl duetforge_worker::ledger::WorkerLedger for LedgerStore {
         use duetforge_worker::error::WorkerError as W;
         duetforge_worker::ledger::validate_window(req.ttl_secs)?;
         let account = req.account.clone().unwrap_or_else(|| "default".to_string());
-        if !self.accounts.iter().any(|a| *a == account) {
+        if !self.accounts.contains(&account) {
             return Err(W::UnknownAccount(account));
         }
         let key = format!("worker.{}", uuid::Uuid::new_v4().simple());
@@ -993,12 +993,12 @@ impl duetforge_worker::ledger::WorkerLedger for LedgerStore {
     }
 
     fn pause_route(&self, reason: duetforge_worker::ledger::SuspendReason) {
- *self.route_paused.lock().unwrap_or_else(|p| p.into_inner()) =
+        *self.route_paused.lock().unwrap_or_else(|p| p.into_inner()) =
             Some(suspend_reason_str(reason).to_string());
     }
 
     fn resume_route(&self) {
- *self.route_paused.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        *self.route_paused.lock().unwrap_or_else(|p| p.into_inner()) = None;
     }
 
     fn is_suspended(&self, account: &str) -> Option<duetforge_worker::ledger::SuspendReason> {
@@ -1409,6 +1409,9 @@ fn forge_view(job: &Job) -> duetforge_mcp::transport::ForgeJobView {
 }
 
 impl duetforge_mcp::transport::ForgeBackend for LedgerForgeBackend {
+// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+// converting to `async fn` would change the `ForgeBackend` trait signature.
+    #[allow(clippy::manual_async_fn)]
     fn submit_job<'a>(
         &'a self,
         input: &'a str,
@@ -1435,6 +1438,9 @@ impl duetforge_mcp::transport::ForgeBackend for LedgerForgeBackend {
         }
     }
 
+// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+// converting to `async fn` would change the `ForgeBackend` trait signature.
+    #[allow(clippy::manual_async_fn)]
     fn chat<'a>(
         &'a self,
         message: &'a str,
@@ -1508,6 +1514,9 @@ impl duetforge_mcp::transport::ForgeBackend for LedgerForgeBackend {
         }
     }
 
+// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+// converting to `async fn` would change the `ForgeBackend` trait signature.
+    #[allow(clippy::manual_async_fn)]
     fn job_status<'a>(
         &'a self,
         job_id: &'a str,
@@ -1519,6 +1528,9 @@ impl duetforge_mcp::transport::ForgeBackend for LedgerForgeBackend {
         }
     }
 
+// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+// converting to `async fn` would change the `ForgeBackend` trait signature.
+    #[allow(clippy::manual_async_fn)]
     fn list_jobs<'a>(
         &'a self,
         state: Option<&'a str>,
@@ -1577,8 +1589,8 @@ fn base64_encode(bytes: &[u8]) -> String {
     for chunk in bytes.chunks(3) {
         let b = [
             chunk[0],
- *chunk.get(1).unwrap_or(&0),
- *chunk.get(2).unwrap_or(&0),
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
         ];
         let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
         out.push(ALPHABET[(n >> 18) as usize & 63] as char);
@@ -1601,6 +1613,10 @@ fn b_ok<T: serde::Serialize>(v: T) -> duetforge_mcp::transport::ToolOutcome {
     duetforge_mcp::transport::ToolOutcome::ok(serde_json::to_value(v).unwrap_or(Value::Null))
 }
 
+// result_large_err: `duetforge_mcp::transport::ToolOutcome` is the public
+// error type for MCP tool responses; wrapping it in a smaller type would
+// change the public API.
+#[allow(clippy::result_large_err)]
 fn b_err<T>(
     r: Result<T, duetforge_browser::error::BrowserError>,
 ) -> Result<T, duetforge_mcp::transport::ToolOutcome> {
@@ -1617,7 +1633,7 @@ pub struct BrowserMcpTransport<D> {
 macro_rules! impl_browser_transport {
     ($t:ty) => {
         impl duetforge_mcp::transport::DuetTransport for BrowserMcpTransport<$t> {
-            fn mode<'a>(&'a self) -> Mode {
+            fn mode(&self) -> Mode {
                 Mode::Browser
             }
 
@@ -2102,7 +2118,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(k3, k1, "failure repeats inside the 60s told window");
- *clock.lock().unwrap() += 61;
+        *clock.lock().unwrap() += 61;
         let k4 = duetforge_responses::JobSink::auto_key(&store, &areq)
             .await
             .unwrap();

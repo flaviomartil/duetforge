@@ -69,11 +69,11 @@ impl RunOutcome {
 /// Implementations must:
 /// * execute exactly this one job (the loop guarantees 1 job/account);
 /// * observe `cancel` cooperatively — when it fires, stop as soon as
-/// possible and return promptly (any outcome returned after a cancel is
-/// fenced by the ledger and discarded);
+///   possible and return promptly (any outcome returned after a cancel is
+///   fenced by the ledger and discarded);
 /// * never retry a second provider call on failure: reporting
-/// `Uncertain`/`QuotaExhausted`/`LoginRequired` suspends the account
-/// instead (no auto-retry anywhere in the stack).
+///   `Uncertain`/`QuotaExhausted`/`LoginRequired` suspends the account
+///   instead (no auto-retry anywhere in the stack).
 pub trait JobRunner: Send + Sync {
     fn run(
         &self,

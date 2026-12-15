@@ -432,12 +432,10 @@ pub fn task_status_of(payload: &Value) -> String {
 /// returns (scheme, host, path). Path excludes query/fragment.
 pub(crate) fn href_parts(href: &str) -> Option<(String, String, String)> {
     let (scheme, rest) = href.split_once("://")?;
-    let authority_end = rest
-        .find(|c| c == '/' || c == '?' || c == '#')
-        .unwrap_or(rest.len());
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let authority = &rest[..authority_end];
     let after = &rest[authority_end..];
-    let path = after.split(|c| c == '?' || c == '#').next().unwrap_or("");
+    let path = after.split(['?', '#']).next().unwrap_or("");
     let host = authority
         .rsplit('@')
         .next()

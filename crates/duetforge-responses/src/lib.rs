@@ -10,18 +10,18 @@
 //! `duetforge-ledger` / `duetforge-chat`. The trait is object-safe (boxed
 //! futures) so the router can take `Arc<dyn JobSink>`.
 //!
-//! Wire invariants matching the 
+//! Wire invariants matching the
 //! - text-only: no tools, images, files, structured output, reasoning items;
 //! - `store=false`, `previous_response_id`/`conversation` continuation rejected;
 //! - a stored response id (`resp_<job-id>`) retrieves/cancels only jobs created
-//! through `/v1/responses`, and only `background=true` jobs can be cancelled;
+//!   through `/v1/responses`, and only `background=true` jobs can be cancelled;
 //! - streams release typed events only after the answer is durably recorded,
-//! with `sequence_number` 0..=8 (Responses) or role/content/stop + `[DONE]`
-//! (Chat); usage is never invented (`usage: null` / absent);
+//!   with `sequence_number` 0..=8 (Responses) or role/content/stop + `[DONE]`
+//!   (Chat); usage is never invented (`usage: null` / absent);
 //! - sync requests still pending after `--chat-wait` get 504 `still_running`
-//! with `X-Should-Retry: true` + `Retry-After: 1`;
+//!   with `X-Should-Retry: true` + `Retry-After: 1`;
 //! - `remote_remaining` is `null` whenever the remaining quota is host-inferred
-//! (the local `--duet-cap` path), never a fabricated number.
+//!   (the local `--duet-cap` path), never a fabricated number.
 //!
 //! Divergences from the spec are documented at each site and in the
 //! crate handoff notes (keyed chat prompts are always canonicalized here, the
@@ -507,21 +507,11 @@ pub fn submit_request_value(model: &Value, prompt: &str, account: Option<&str>) 
 // --------------------------------------------------------- responses parse
 
 /// Responses settings bound to a job (`responses_api.parse` third return).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct ResponseSettings {
     pub background: bool,
     pub instructions: Option<String>,
     pub metadata: BTreeMap<String, String>,
-}
-
-impl Default for ResponseSettings {
-    fn default() -> Self {
-        ResponseSettings {
-            background: false,
-            instructions: None,
-            metadata: BTreeMap::new(),
-        }
-    }
 }
 
 impl ResponseSettings {
@@ -1385,13 +1375,12 @@ async fn read_json_object(req: Request, allow_empty: bool) -> Result<Value, Prob
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    if content_type
+    if !content_type
         .split(';')
         .next()
         .unwrap_or("")
         .trim()
-        .to_ascii_lowercase()
-        != "application/json"
+        .eq_ignore_ascii_case("application/json")
     {
         return Err(Problem::new(415, "json_only"));
     }

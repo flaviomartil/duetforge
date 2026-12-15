@@ -6,23 +6,23 @@
 //!
 //! Semantics carried over verbatim:
 //! - `parse`: field whitelist, tools/response_format/stream_options rules,
-//! 1..=128 text-only messages, last turn must be `user`, whole prompt
-//! (INTRO + transcript JSON) capped at `INPUT_MAX_BYTES` (32 KiB) with code
-//! `context_length_exceeded`. Ignored OpenAI controls are accepted, not applied.
+//!   1..=128 text-only messages, last turn must be `user`, whole prompt
+//!   (INTRO + transcript JSON) capped at `INPUT_MAX_BYTES` (32 KiB) with code
+//!   `context_length_exceeded`. Ignored OpenAI controls are accepted, not applied.
 //! - Keyless requests (no `Idempotency-Key`, `--keyless-chat` equivalent) get an
-//! automatic key per canonical request: identical requests **join** one running
-//! job, **replay** its answer for `RESULT_CACHE_SECS` (600s) after it ends, and
-//! only then start a fresh job. A failure is **repeated for `FAILURE_CACHE_SECS`
-//! (60s) from the first time it is actually returned** (`told`), however long ago
-//! the job ended; a failure nobody received yet starts no window, so a retry can
-//! never cause a second dispatch. Keyed requests keep their prompt bytes and
-//! fingerprint (no canonical respelling) and conflict (409) on divergent content.
+//!   automatic key per canonical request: identical requests **join** one running
+//!   job, **replay** its answer for `RESULT_CACHE_SECS` (600s) after it ends, and
+//!   only then start a fresh job. A failure is **repeated for `FAILURE_CACHE_SECS`
+//!   (60s) from the first time it is actually returned** (`told`), however long ago
+//!   the job ended; a failure nobody received yet starts no window, so a retry can
+//!   never cause a second dispatch. Keyed requests keep their prompt bytes and
+//!   fingerprint (no canonical respelling) and conflict (409) on divergent content.
 //! - Delivered tracking: `told` is recorded by the caller (server) only after the
-//! failure bytes were written to a client that had not already gone away
-//! (`told_if_delivered`). A client closing early consumes nothing.
+//!   failure bytes were written to a client that had not already gone away
+//!   (`told_if_delivered`). A client closing early consumes nothing.
 //! - Streaming output is produced only from the final, durably recorded result:
-//! role frame, content frame, stop frame, `[DONE]`; a failed stream ends with
-//! an error event and no `[DONE]`.
+//!   role frame, content frame, stop frame, `[DONE]`; a failed stream ends with
+//!   an error event and no `[DONE]`.
 //!
 //! Persistence seam: this crate ships an in-memory store implementing the ledger
 //! semantics above. The durable `auto_keys`/jobs tables belong to
@@ -1631,7 +1631,7 @@ mod tests {
             .await
             .unwrap();
         assert!(first.fresh);
- *now.lock().unwrap() = 1_000 + 599;
+        *now.lock().unwrap() = 1_000 + 599;
         let replay = eng
             .send_chat(&chat_json("hi"), &keyless_opts())
             .await
@@ -1639,7 +1639,7 @@ mod tests {
         assert_eq!(replay.job.id, first.job.id);
         assert!(replay.replay);
         assert_eq!(backend.calls(), 1);
- *now.lock().unwrap() = 1_000 + 600;
+        *now.lock().unwrap() = 1_000 + 600;
         let later = eng
             .send_chat(&chat_json("hi"), &keyless_opts())
             .await
@@ -1681,7 +1681,7 @@ mod tests {
         assert_eq!(first.job.state, JobState::Failed);
         let key = first.auto_key.clone().expect("auto key");
         // Long after the job ended, untold: the failure is still the one returned.
- *now.lock().unwrap() = 1_000 + 3600;
+        *now.lock().unwrap() = 1_000 + 3600;
         let again = eng
             .send_chat(&chat_json("hi"), &keyless_opts())
             .await
@@ -1690,7 +1690,7 @@ mod tests {
         assert_eq!(backend.calls(), 1);
         // A client that closes before the write consumes nothing: no window starts.
         assert!(!eng.told_if_delivered(&key, false));
- *now.lock().unwrap() += 3600;
+        *now.lock().unwrap() += 3600;
         let still = eng
             .send_chat(&chat_json("hi"), &keyless_opts())
             .await
@@ -1700,13 +1700,13 @@ mod tests {
         // Successful delivery starts the 60s window from that moment.
         assert!(eng.told_if_delivered(&key, true));
         let told_at = *now.lock().unwrap();
- *now.lock().unwrap() = told_at + 59;
+        *now.lock().unwrap() = told_at + 59;
         let repeated = eng
             .send_chat(&chat_json("hi"), &keyless_opts())
             .await
             .unwrap();
         assert_eq!(repeated.job.id, first.job.id);
- *now.lock().unwrap() = told_at + 60;
+        *now.lock().unwrap() = told_at + 60;
         let fresh = eng
             .send_chat(&chat_json("hi"), &keyless_opts())
             .await
@@ -1728,7 +1728,7 @@ mod tests {
         let key = first.auto_key.unwrap();
         assert!(eng.told(&key));
         // clock moves backwards (a handler that wrote earlier commits later)
- *now.lock().unwrap() = 4_990;
+        *now.lock().unwrap() = 4_990;
         assert!(eng.told(&key));
         let state = lock_state(&eng.state);
         let row = state.auto_keys.values().next().unwrap();

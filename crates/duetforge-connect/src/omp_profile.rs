@@ -5,14 +5,14 @@
 //!
 //! Divergences from the original, deliberately kept small:
 //! - folder identity is `(st_dev, st_ino)` from `symlink_metadata`; a folder
-//! reached through any symlink component reports as replaced (the
-//! walk opens each component with `O_NOFOLLOW` descriptors).
+//!   reached through any symlink component reports as replaced (the
+//!   walk opens each component with `O_NOFOLLOW` descriptors).
 //! - `_member` approximates Unicode NFC + Mark categories (see
-//! `member_name_ok`).
+//!   `member_name_ok`).
 //! - rendering a preset via bun (`render`/`build`) belongs to the builder
-//! flow and is not ported here; `load_profile` validates stored profiles.
+//!   flow and is not ported here; `load_profile` validates stored profiles.
 //! - `Profile.read` returns the whole guarded file (windowing into 32 KiB
-//! line parts is the workspace crate's `skill_read` concern).
+//!   line parts is the workspace crate's `skill_read` concern).
 
 use crate::jsons::{canonical_with_separators, decode_strict};
 use crate::ConnectError;
@@ -309,7 +309,7 @@ pub fn front_matter(text: &str) -> BTreeMap<String, String> {
     let append = |fields: &mut BTreeMap<String, String>, key: &Option<String>, line: &str| {
         if let Some(k) = key {
             let cur = fields.entry(k.clone()).or_default();
- *cur = format!("{} {}", cur, line.trim()).trim().to_string();
+            *cur = format!("{} {}", cur, line.trim()).trim().to_string();
         }
     };
     for line in &lines[1..] {
@@ -578,13 +578,15 @@ pub struct ScannedSkill {
     pub listed: bool,
 }
 
+#[allow(clippy::cognitive_complexity)]
 fn inside_roots(path: &Path, roots: &[PathBuf]) -> bool {
     roots.iter().any(|r| path == r || path.starts_with(r))
 }
 
 /// `omp_profile.scan(roots)`: skills in the roots (first root first), plus
 /// `(path, why)` for the folders skipped with a reason.
-pub fn scan_skills(roots: &[PathBuf]) -> Result<(Vec<ScannedSkill>, Vec<(PathBuf, String)>)> {
+type ScanResult = (Vec<ScannedSkill>, Vec<(PathBuf, String)>);
+pub fn scan_skills(roots: &[PathBuf]) -> Result<ScanResult> {
     let canon_roots: Vec<PathBuf> = roots
         .iter()
         .map(|r| std::fs::canonicalize(r).unwrap_or_else(|_| r.clone()))

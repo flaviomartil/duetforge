@@ -76,8 +76,7 @@ fn setup(
 
 #[tokio::test]
 async fn serial_execution_and_completion_recording() {
-    let mut state = MockState::default();
-    state.ask_delay_ms = 60;
+    let state = MockState { ask_delay_ms: 60, ..Default::default() };
     let (_home, mock, _bridge, sink, queue) = setup("serial", state);
     queue.start().await;
 
@@ -115,8 +114,7 @@ async fn serial_execution_and_completion_recording() {
 #[tokio::test]
 async fn ask_is_never_retried_after_uncertain() {
     // browser_queue test_driver_exception_is_uncertain_and_not_retried
-    let mut state = MockState::default();
-    state.send_click_ok = false;
+    let state = MockState { send_click_ok: false, ..Default::default() };
     let (_home, mock, _bridge, sink, queue) = setup("noretry", state);
     let runner = queue.runner();
     let _handle = queue.submit_ask("job-x", "prompt", 10.0).await.unwrap();
@@ -142,8 +140,7 @@ async fn ask_is_never_retried_after_uncertain() {
 
 #[tokio::test]
 async fn screenshot_probe_retries_once() {
-    let mut state = MockState::default();
-    state.fail_next_screenshot = true;
+    let state = MockState { fail_next_screenshot: true, ..Default::default() };
     let (_home, mock, _bridge, _sink, queue) = setup("shotretry", state);
     let runner = queue.runner();
     let rx = queue.submit_screenshot(true).await.unwrap();

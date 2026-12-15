@@ -4,29 +4,29 @@
 //! connector guide in `worker`):
 //!
 //! * **One job per account.** While this account holds an offered or
-//! running job, `reserve` reports `busy`; suspended/capped/empty are
-//! reported as waiting reasons, never as errors and never polled hot.
+//!   running job, `reserve` reports `busy`; suspended/capped/empty are
+//!   reported as waiting reasons, never as errors and never polled hot.
 //! * **120s without a body → re-wait.** A reservation that is not accepted
-//! within the lease (`min(deadline, now+120)`) lapses back to queued with
-//! its ticket dead; the same job may be reserved again later. Nothing was
-//! delivered, so this is the only retryable step.
+//!   within the lease (`min(deadline, now+120)`) lapses back to queued with
+//!   its ticket dead; the same job may be reserved again later. Nothing was
+//!   delivered, so this is the only retryable step.
 //! * **Execute via [`JobRunner`]** (api/browser injected by the caller).
-//! The runner never sees the ticket; the loop reports the outcome.
+//!   The runner never sees the ticket; the loop reports the outcome.
 //! * **Cancel semantics:** a runner outcome of `uncertain`,
-//! `quota_exhausted` or `login_required`, an external cancel of a running
-//! job, a running job passing its deadline, and a shutdown during a run
-//! all suspend this account's assignment. The old job is final either
-//! way and is **never retried**; resuming requires explicit
-//! reconciliation via [`Worker::resume_account`].
+//!   `quota_exhausted` or `login_required`, an external cancel of a running
+//!   job, a running job passing its deadline, and a shutdown during a run
+//!   all suspend this account's assignment. The old job is final either
+//!   way and is **never retried**; resuming requires explicit
+//!   reconciliation via [`Worker::resume_account`].
 //! * **Duplicate-cap:** route (`duet_cap`) and per-account caps over the
-//! rolling 5h window live in the ledger store; the loop only surfaces
-//! them as waiting reasons. `remote_remaining` stays `null` the backend.
+//!   rolling 5h window live in the ledger store; the loop only surfaces
+//!   them as waiting reasons. `remote_remaining` stays `null` the backend.
 //! * **Graceful shutdown:** [`Worker::shutdown`] stops the loop between
-//! jobs at once. During a run it fires the job's cancel token, waits up
-//! to `shutdown_grace` for the runner to return, then cancels the job in
-//! the ledger — which suspends the account as `uncertain`, because a
-//! mid-flight remote call cannot be proven not-delivered. Any outcome
-//! the runner produced in that window is fenced and discarded.
+//!   jobs at once. During a run it fires the job's cancel token, waits up
+//!   to `shutdown_grace` for the runner to return, then cancels the job in
+//!   the ledger — which suspends the account as `uncertain`, because a
+//!   mid-flight remote call cannot be proven not-delivered. Any outcome
+//!   the runner produced in that window is fenced and discarded.
 
 use crate::error::WorkerError;
 use crate::ledger::{
@@ -358,7 +358,7 @@ impl<L: WorkerLedger, R: JobRunner> Worker<L, R> {
     }
 
     pub fn is_shutdown(&self) -> bool {
- *self.shutdown_tx.borrow()
+        *self.shutdown_tx.borrow()
     }
 
     /// Explicit resume after reconciliation (the operator checked the

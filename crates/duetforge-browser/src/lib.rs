@@ -19,17 +19,17 @@
 //!
 //! * [`selectors`] — calibration constants (TS `selectors` verbatim).
 //! * [`session`] / [`cookies`] — local credential file (0600, atomic),
-//! Chrome cookie-export import. Secrets never leave the machine.
+//!   Chrome cookie-export import. Secrets never leave the machine.
 //! * [`receipts`] — per-job turn receipts (`click_started` ->
-//! `acknowledged` -> `completed`) so a crash never double-sends.
+//!   `acknowledged` -> `completed`) so a crash never double-sends.
 //! * [`driver`] — `BrowserDriver` trait + shared turn/status engine
-//! generic over [`PageSession`]; [`mock::MockDriver`] exercises the
-//! same engine offline.
+//!   generic over [`PageSession`]; [`mock::MockDriver`] exercises the
+//!   same engine offline.
 //! * [`cdp_driver::CdpDriver`] — chromiumoxide implementation.
 //! * [`bridge::BrowserBridge`] — the bridge contract: pinned URLs,
-//! private profile + flock, one active turn, conservative outcomes.
+//!   private profile + flock, one active turn, conservative outcomes.
 //! * [`queue::BrowserQueue`] — serial, non-retrying ask worker with
-//! health checks (read probes retry once; asks never do).
+//!   health checks (read probes retry once; asks never do).
 
 pub mod bridge;
 pub mod cdp_driver;

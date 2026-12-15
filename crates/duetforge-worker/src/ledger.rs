@@ -7,15 +7,15 @@
 //!
 //! * one job per account (offered or running) — `busy`;
 //! * reservation (lease) 120s without a body → back to queued (`_expire`),
-//! expiry = `min(deadline, now + 120)`;
+//!   expiry = `min(deadline, now + 120)`;
 //! * job window (`ttl_seconds`) validated 5..=86400 at submit;
 //! * `uncertain | quota_exhausted | login_required` finishes, and cancel of a
-//! running job, suspend the owning account; the hold is per-account and is
-//! only cleared by an explicit resume after reconciliation;
+//!   running job, suspend the owning account; the hold is per-account and is
+//!   only cleared by an explicit resume after reconciliation;
 //! * route cap (`duet_cap`) and per-account cap over a rolling 5h window,
-//! counting *dispatches only* (`accepted_at > now - 18000`);
-//! `remote_remaining` is always `None` (host-inferred cap, never a
-//! provider-reported remaining count).
+//!   counting *dispatches only* (`accepted_at > now - 18000`);
+//!   `remote_remaining` is always `None` (host-inferred cap, never a
+//!   provider-reported remaining count).
 //!
 //! The durable rusqlite implementation belongs to `duetforge-ledger`; it
 //! implements this same [`WorkerLedger`] trait behind the integrator. The

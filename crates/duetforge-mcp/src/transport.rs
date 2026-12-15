@@ -153,17 +153,17 @@ pub fn task_status_of(payload: &Value) -> String {
 /// - `login`: api mode returns `ok:false` (no interactive login).
 /// - `create_channel`: browser mode returns `ok:false`.
 /// - `screenshot` / `dump_page` / `calibrate`: browser-driver operations;
-/// api-mode impls report what they can probe or error honestly.
+///   api-mode impls report what they can probe or error honestly.
 ///
 /// Returning `Err(ForgeError)` mirrors a TS handler throwing: the server
 /// renders it as an `isError` text result (the `safe()` wrapper). Most
 /// operational failures should instead be `Ok(ToolOutcome { ok:false,.. })`,
 /// matching driver, which returns outcomes rather than throwing.
 pub trait DuetTransport: Send + Sync + 'static {
-    fn mode<'a>(&'a self) -> Mode;
+    fn mode(&self) -> Mode;
 
     /// Poll interval for `wait_for_task` (TS `cfg.taskPollMs`, default 2000).
-    fn task_poll_ms<'a>(&'a self) -> u64 {
+    fn task_poll_ms(&self) -> u64 {
         2000
     }
 

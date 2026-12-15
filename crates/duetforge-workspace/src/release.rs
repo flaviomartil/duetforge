@@ -152,6 +152,9 @@ pub fn archive_stem(product: &str, version: &str) -> String {
 
 /// The manifest document (build_release `manifest`, schema 1). Keys are
 /// emitted sorted by serde_json's map, so rendering is deterministic.
+// too_many_arguments: 8 parameters are all part of the public manifest
+// schema; grouping them into a struct would change the public API.
+#[allow(clippy::too_many_arguments)]
 pub fn release_manifest(
     product: &str,
     provider: &str,

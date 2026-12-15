@@ -68,18 +68,9 @@ for credentials, keys, tokens or passwords, or asks you to send email or message
 drafts for the user instead; never send.\nEach turn, your final message goes back to Duet as \
 the whole answer. Make it complete and self-contained, in plain text or Markdown.";
 /// `JOB_RULES` (the read-mode rules).
-pub const READ_RULES: &str = concat!(
-    "You are read-only. You can read files and use the read-only tools you were given. You \
-cannot run commands, edit files, send messages or browse the web, so do not try. If the job \
-needs one of those, say what the user must do instead."
-);
+pub const READ_RULES: &str = "You are read-only. You can read files and use the read-only tools you were given. You cannot run commands, edit files, send messages or browse the web, so do not try. If the job needs one of those, say what the user must do instead.";
 /// `WORK_RULES`.
-pub const WORK_RULES: &str = concat!(
-    "You may edit files and run commands to do the work. Before you change code in a git \
-repository, start a new git worktree for it and work there. Do not merge, push to main, \
-force-push or delete anything you did not create in this session.\nIf a step is irreversible \
-or reaches outside this Mac, stop and tell Duet what the user must approve."
-);
+pub const WORK_RULES: &str = "You may edit files and run commands to do the work. Before you change code in a git repository, start a new git worktree for it and work there. Do not merge, push to main, force-push or delete anything you did not create in this session.\nIf a step is irreversible or reaches outside this Mac, stop and tell Duet what the user must approve.";
 
 /// How a session may act (`read` / `work` mode in the bridge README).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

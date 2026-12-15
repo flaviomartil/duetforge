@@ -459,7 +459,7 @@ impl InMemoryBackend {
     pub fn list(&self) -> Vec<StoredJob> {
         let inner = self.lock();
         let mut jobs: Vec<StoredJob> = inner.jobs.values().cloned().collect();
-        jobs.sort_by(|a, b| (a.created_at, a.id.clone()).cmp(&(b.created_at, b.id.clone())));
+        jobs.sort_by_key(|a| (a.created_at, a.id.clone()));
         jobs
     }
 
@@ -2312,7 +2312,7 @@ async fn get_quota(State(state): State<AppState>, headers: HeaderMap) -> Respons
         std::collections::HashMap::new();
     for j in &jobs {
         if j.state.is_open() {
- *active_counts.entry(j.state.wire().to_string()).or_insert(0) += 1;
+            *active_counts.entry(j.state.wire().to_string()).or_insert(0) += 1;
         }
     }
     let mut active = Map::new();

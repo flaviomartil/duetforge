@@ -48,12 +48,15 @@ macro_rules! ok_method {
 }
 
 impl DuetTransport for FakeTransport {
-    fn mode<'a>(&'a self) -> Mode {
+    fn mode(&self) -> Mode {
         self.mode
     }
-    fn task_poll_ms<'a>(&'a self) -> u64 {
+    fn task_poll_ms(&self) -> u64 {
         1
     }
+// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+// converting to `async fn` would change the `ForgeBackend` trait signature.
+    #[allow(clippy::manual_async_fn)]
     fn status<'a>(&'a self) -> impl Future<Output = Result<ToolOutcome, ForgeError>> + Send + 'a {
         async move {
             if self.fail_status {
@@ -74,10 +77,10 @@ impl DuetTransport for FakeTransport {
     ok_method!(read_thread(channel_id: Option<&'a str>, limit: u64) => json!({"channelId": channel_id, "limit": limit, "count": 0}));
     ok_method!(search_history(query: &'a str, limit: u64) => json!({"query": query, "limit": limit, "count": 0}));
     ok_method!(list_tasks(status: Option<&'a str>) => json!({"status": status, "tasks": [], "count": 0}));
-    fn get_task<'a>(
-        &'a self,
-        id: &'a str,
-    ) -> impl Future<Output = Result<ToolOutcome, ForgeError>> + Send + 'a {
+// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+// converting to `async fn` would change the `ForgeBackend` trait signature.
+    #[allow(clippy::manual_async_fn)]
+    fn get_task<'a>(&'a self, id: &'a str) -> impl Future<Output = Result<ToolOutcome, ForgeError>> + Send + 'a {
         async move {
             if let Some(out) = self.get_task_override.lock().unwrap().clone() {
                 let _ = id;
@@ -142,6 +145,9 @@ impl FakeForge {
 }
 
 impl ForgeBackend for FakeForge {
+// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+// converting to `async fn` would change the `ForgeBackend` trait signature.
+    #[allow(clippy::manual_async_fn)]
     fn submit_job<'a>(
         &'a self,
         input: &'a str,
@@ -174,6 +180,9 @@ impl ForgeBackend for FakeForge {
             })
         }
     }
+// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+// converting to `async fn` would change the `ForgeBackend` trait signature.
+    #[allow(clippy::manual_async_fn)]
     fn job_status<'a>(
         &'a self,
         job_id: &'a str,
@@ -186,6 +195,9 @@ impl ForgeBackend for FakeForge {
             }
         }
     }
+// manual_async_fn: trait method requires `impl Future<Output = ...> + Send + 'a`;
+// converting to `async fn` would change the `ForgeBackend` trait signature.
+    #[allow(clippy::manual_async_fn)]
     fn list_jobs<'a>(
         &'a self,
         state: Option<&'a str>,
@@ -731,7 +743,7 @@ async fn wait_for_task_timeout_shape_and_api_early_return() {
     // api mode: failed probe returns immediately (TS wrap branch)
     let mut api = FakeTransport::browser();
     api.mode = Mode::Api;
- *api.get_task_override.lock().unwrap() = Some(ToolOutcome {
+    *api.get_task_override.lock().unwrap() = Some(ToolOutcome {
         ok: false,
         error: Some("HTTP 404".to_string()),
         status: Some(404),

@@ -77,9 +77,9 @@ impl Config {
         let owner_key = std::env::var("DUETFORGE_OWNER_KEY").ok();
         let mode = std::env::var("DUETFORGE_MODE")
             .ok()
-            .and_then(|m| match m.to_lowercase().as_str() {
-                "api" => Some(Mode::Api),
-                _ => Some(Mode::Browser),
+            .map(|m| match m.to_lowercase().as_str() {
+                "api" => Mode::Api,
+                _ => Mode::Browser,
             })
             .unwrap_or_default();
         let duet_cap = std::env::var("DUETFORGE_DUET_CAP")
@@ -250,7 +250,7 @@ mod tests {
     #[test]
     fn suspend_states() {
         assert!(JobState::Uncertain.suspends_assignment());
-        assert!(JobState::Done.suspends_assignment() == false);
+        assert!(!JobState::Done.suspends_assignment());
         assert!(JobState::Running.is_open());
     }
     #[test]

@@ -9,19 +9,19 @@
 //! # Model
 //!
 //! * One [`Worker`] loop per account, all sharing one [`WorkerLedger`]
-//! store (the durable rusqlite ledger implements the same trait; this
-//! crate ships [`InMemoryLedger`] as the test store).
+//!   store (the durable rusqlite ledger implements the same trait; this
+//!   crate ships [`InMemoryLedger`] as the test store).
 //! * The loop reserves (`reserve`, 120s lease, no body), accepts (body
-//! delivered exactly once, dispatch counted for the 5h caps), executes
-//! via the injected [`JobRunner`] (api/browser), and reports the outcome.
+//!   delivered exactly once, dispatch counted for the 5h caps), executes
+//!   via the injected [`JobRunner`] (api/browser), and reports the outcome.
 //! * `uncertain | quota_exhausted | login_required` outcomes, external
-//! cancel of a running job, a running job passing its deadline, and
-//! shutdown-during-run suspend the account's assignment. The causing job
-//! is final and never retried; resume is an explicit operator action
-//! after reconciliation ([`Worker::resume_account`]).
+//!   cancel of a running job, a running job passing its deadline, and
+//!   shutdown-during-run suspend the account's assignment. The causing job
+//!   is final and never retried; resume is an explicit operator action
+//!   after reconciliation ([`Worker::resume_account`]).
 //! * Caps: route `--duet-cap` and per-account `--account-cap` over the
-//! rolling 5h window count dispatches only. `remote_remaining` is
-//! always `None` — the cap is host-inferred.
+//!   rolling 5h window count dispatches only. `remote_remaining` is
+//!   always `None` — the cap is host-inferred.
 //!
 //! # Interpretation note (window vs lease)
 //!
@@ -35,16 +35,16 @@
 //! # Divergences from the spec (also in the agent output)
 //!
 //! * No billing gate (`plan_consent` / `duet_credit_source_unverified`),
-//! workspace tools, runs table, or HTTP/MCP transport: those belong to
-//! the ledger/server/workspace/connect crates. The store therefore has
-//! no consent check in submit/offer/accept/finish.
+//!   workspace tools, runs table, or HTTP/MCP transport: those belong to
+//!   the ledger/server/workspace/connect crates. The store therefore has
+//!   no consent check in submit/offer/accept/finish.
 //! * `State::Expired` has no core `JobState` counterpart; mapping to core
-//! is lossy (`Expired → Failed`) pending a core extension.
+//!   is lossy (`Expired → Failed`) pending a core extension.
 //! * Write-job serialization covers offered/running write jobs only; the
-//! Exec-lock exclusion (`workspace_exec` in flight) belongs to
-//! the workspace crate and is not modeled here.
+//!   Exec-lock exclusion (`workspace_exec` in flight) belongs to
+//!   the workspace crate and is not modeled here.
 //! * Multi-account ticket renewal on re-reserve applies only when the pool
-//! has >1 accounts, exactly as `offer` gates it on `len > 1`.
+//!   has >1 accounts, exactly as `offer` gates it on `len > 1`.
 
 pub mod clock;
 pub mod error;

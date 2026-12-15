@@ -62,7 +62,7 @@ impl FakeTransport {
         }
     }
     fn calls(&self) -> usize {
- *self.calls.lock().unwrap()
+        *self.calls.lock().unwrap()
     }
 }
 
@@ -141,9 +141,9 @@ impl DuetTransport for FakeTransport {
     }
 
     async fn get_task(&self, _id: &str) -> Result<ApiResult<Value>, ApiError> {
- *self.calls.lock().unwrap() += 1;
+        *self.calls.lock().unwrap() += 1;
         if let Some(r) = self.script.lock().unwrap().pop_front() {
- *self.last.lock().unwrap() = Some(r.clone());
+            *self.last.lock().unwrap() = Some(r.clone());
             return Ok(r);
         }
         Ok(self
@@ -337,14 +337,14 @@ fn link_tracker_matches_connection_status_semantics() {
     assert_eq!(snap.reply_seen_at, None);
 
     // Failed outcome report: worker stamped, reply not.
- *now.lock().unwrap() += 5;
+    *now.lock().unwrap() += 5;
     tracker.observe("default", "report", &json!({"state": "failed"}));
     let snap = tracker.snapshot("connector", None);
     assert_eq!(snap.worker_seen_at, Some(1_800_000_005));
     assert_eq!(snap.reply_seen_at, None);
 
     // Completed non-replay report stamps reply.
- *now.lock().unwrap() += 1;
+    *now.lock().unwrap() += 1;
     tracker.observe(
         "default",
         "report",
@@ -354,7 +354,7 @@ fn link_tracker_matches_connection_status_semantics() {
     assert_eq!(snap.reply_seen_at, Some(1_800_000_006));
 
     // Replay of the same completion does not move reply_seen_at.
- *now.lock().unwrap() += 7;
+    *now.lock().unwrap() += 7;
     tracker.observe(
         "default",
         "report",
@@ -371,7 +371,7 @@ fn link_tracker_eligible_filter() {
     let clock_now = now.clone();
     let tracker = LinkStatusTracker::with_clock(move || *clock_now.lock().unwrap());
     tracker.observe("a", "reserve", &json!({}));
- *now.lock().unwrap() = 20;
+    *now.lock().unwrap() = 20;
     tracker.observe("b", "reserve", &json!({}));
 
     let eligible: HashSet<String> = ["a".to_string()].into_iter().collect();

@@ -15,7 +15,7 @@ fn fake_clock(start: i64) -> (Clock, Arc<Mutex<i64>>) {
 }
 
 fn set(t: &Arc<Mutex<i64>>, v: i64) {
- *t.lock().unwrap() = v;
+    *t.lock().unwrap() = v;
 }
 
 fn hash(body: &str) -> String {

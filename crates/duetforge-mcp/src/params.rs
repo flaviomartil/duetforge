@@ -86,7 +86,7 @@ fn is_date_shaped(s: &str) -> bool {
     b.len() == 10
         && b.iter().enumerate().all(|(i, c)| {
             if i == 4 || i == 7 {
- *c == b'-'
+                *c == b'-'
             } else {
                 c.is_ascii_digit()
             }

@@ -7,10 +7,10 @@
 //! queue exposes the same semantics behind two seams:
 //!
 //! * [`OutcomeSink`] replaces `db.finish` — the integrator's ledger
-//! adapter records durable outcomes (acceptance before provider call
-//! remains the ledger's job; see CROSS-CRATE NEEDS).
+//!   adapter records durable outcomes (acceptance before provider call
+//!   remains the ledger's job; see CROSS-CRATE NEEDS).
 //! * [`BrowserQueue::submit_ask`] takes an already-composed prompt +
-//! timeout; the 1..=600s deadline clamp matches `once()`'s wait clamp.
+//!   timeout; the 1..=600s deadline clamp matches `once()`'s wait clamp.
 //!
 //! Semantics carried over verbatim: profile binding check per turn,
 //! restart-only-when-required health handling, cancelled/completed ->
@@ -210,7 +210,7 @@ impl BrowserRunner {
     }
 
     async fn set_state(&self, state: RunnerState) {
- *self.state.lock().await = state;
+        *self.state.lock().await = state;
     }
 
     /// Health check: probe the bridge, sanitise, remember. Never sends.
@@ -247,7 +247,7 @@ impl BrowserRunner {
         {
             let mut identity = self.profile_identity.lock().await;
             if identity.is_none() {
- *identity = Some(self.binding_now());
+                *identity = Some(self.binding_now());
             }
         }
         if status.restart_required && !self.stop.load(Ordering::SeqCst) {
@@ -332,7 +332,7 @@ impl BrowserRunner {
         cancel: Arc<AtomicBool>,
         reply: oneshot::Sender<crate::bridge::BridgeAsk>,
     ) {
- *self.active_cancel.lock().await = Some(cancel.clone());
+        *self.active_cancel.lock().await = Some(cancel.clone());
         // Mark provider busy (never claims readiness while a turn runs).
         {
             let mut s = self.state.lock().await;
@@ -340,58 +340,59 @@ impl BrowserRunner {
             s.code = "provider_busy".to_string();
             s.checked_at = chrono::Utc::now().timestamp();
         }
-        let outcome_reply: crate::bridge::BridgeAsk;
-        if self.stop.load(Ordering::SeqCst) || cancel.load(Ordering::SeqCst) {
-            // Cancelled before dispatch at this layer: the turn may not
-            // have crossed the send fence in the ledger model, so the
-            // queue records Uncertain (once() may_run check). The bridge
-            // layer itself reports pre-cancelled asks as Failed.
-            outcome_reply = crate::bridge::BridgeAsk {
-                outcome: Outcome::Uncertain,
-                output: None,
-                code: Some("browser_request_interrupted".to_string()),
+
+        let outcome_reply: crate::bridge::BridgeAsk =
+            if self.stop.load(Ordering::SeqCst) || cancel.load(Ordering::SeqCst) {
+                // Cancelled before dispatch at this layer: the turn may not
+                // have crossed the send fence in the ledger model, so the
+                // queue records Uncertain (once() may_run check). The bridge
+                // layer itself reports pre-cancelled asks as Failed.
+                crate::bridge::BridgeAsk {
+                    outcome: Outcome::Uncertain,
+                    output: None,
+                    code: Some("browser_request_interrupted".to_string()),
+                }
+            } else {
+                // wait clamp from once(): max(1, min(600, deadline - now)).
+                let wait = timeout_secs.clamp(1.0, 600.0);
+                let cancelled = {
+                    let flag = cancel.clone();
+                    move || flag.load(Ordering::SeqCst)
+                };
+                let r = self.bridge.ask(&job_id, &prompt, wait, &cancelled).await;
+                let mut outcome = r.outcome;
+                let mut output = r.output.clone();
+                if !matches!(
+                    outcome,
+                    Outcome::Completed
+                        | Outcome::Failed
+                        | Outcome::Uncertain
+                        | Outcome::QuotaExhausted
+                        | Outcome::LoginRequired
+                ) {
+                    outcome = Outcome::Uncertain;
+                    output = None;
+                }
+                if cancel.load(Ordering::SeqCst) && outcome == Outcome::Completed {
+                    outcome = Outcome::Uncertain;
+                    output = None;
+                }
+                if outcome != Outcome::Completed {
+                    output = None;
+                }
+                crate::bridge::BridgeAsk {
+                    outcome,
+                    output,
+                    code: r.code,
+                }
             };
-        } else {
-            // wait clamp from once(): max(1, min(600, deadline - now)).
-            let wait = timeout_secs.clamp(1.0, 600.0);
-            let cancelled = {
-                let flag = cancel.clone();
-                move || flag.load(Ordering::SeqCst)
-            };
-            let r = self.bridge.ask(&job_id, &prompt, wait, &cancelled).await;
-            let mut outcome = r.outcome;
-            let mut output = r.output.clone();
-            if !matches!(
-                outcome,
-                Outcome::Completed
-                    | Outcome::Failed
-                    | Outcome::Uncertain
-                    | Outcome::QuotaExhausted
-                    | Outcome::LoginRequired
-            ) {
-                outcome = Outcome::Uncertain;
-                output = None;
-            }
-            if cancel.load(Ordering::SeqCst) && outcome == Outcome::Completed {
-                outcome = Outcome::Uncertain;
-                output = None;
-            }
-            if outcome != Outcome::Completed {
-                output = None;
-            }
-            outcome_reply = crate::bridge::BridgeAsk {
-                outcome,
-                output,
-                code: r.code,
-            };
-        }
         let (outcome, output_ref) = (outcome_reply.outcome, outcome_reply.output.as_deref());
         self.sink.finish(&job_id, outcome, output_ref).await;
         if outcome == Outcome::Completed {
- *self.reply_seen_at.lock().await = Some(chrono::Utc::now().timestamp());
+            *self.reply_seen_at.lock().await = Some(chrono::Utc::now().timestamp());
         }
         let _ = reply.send(outcome_reply);
- *self.active_cancel.lock().await = None;
+        *self.active_cancel.lock().await = None;
     }
 
     pub fn stop(&self) {
@@ -445,7 +446,7 @@ impl BrowserQueue {
             return;
         }
         let runner = self.runner.clone();
- *worker = Some(tokio::spawn(async move {
+        *worker = Some(tokio::spawn(async move {
             while !runner.is_stopped() {
                 match runner.once().await {
                     Ok(true) => tokio::time::sleep(std::time::Duration::from_millis(250)).await,

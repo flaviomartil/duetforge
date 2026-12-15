@@ -3,16 +3,16 @@
 //!
 //! Parity notes vs the original:
 //! - One direct loopback connection to `127.0.0.1:<port>`; no proxy is ever
-//! consulted (raw `TcpStream`, manual HTTP/1.1). A lost response never
-//! triggers a resubmit — the transport error says so.
+//!   consulted (raw `TcpStream`, manual HTTP/1.1). A lost response never
+//!   triggers a resubmit — the transport error says so.
 //! - Response cap `MAX_WIRE` = 512 KiB; 3xx is `bad_response`; duplicate JSON
-//! keys and non-standard constants are rejected before `serde_json` sees
-//! the body; a response that echoes the owner token is `bad_response` and
-//! the token is never disclosed in errors.
+//!   keys and non-standard constants are rejected before `serde_json` sees
+//!   the body; a response that echoes the owner token is `bad_response` and
+//!   the token is never disclosed in errors.
 //! - Env precedence: `DUETFORGE_*` > legacy `DUETOMATION_*` > file/defaults.
-//! Default port is 8787 (forge stack, `duetforge_core::Config`), not the
-//! 8087 — set `DUETOMATION_PORT`/`DUETFORGE_PORT` to talk to a
-//! legacy the server.
+//!   Default port is 8787 (forge stack, `duetforge_core::Config`), not the
+//!   8087 — set `DUETOMATION_PORT`/`DUETFORGE_PORT` to talk to a
+//!   legacy the server.
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -301,7 +301,7 @@ impl OwnerTransport {
     pub fn execute_streaming(
         &self,
         req: &HttpRequest,
-        sink: Option<&mut dyn FnMut(&[u8])>,
+        sink: Sink<'_>,
     ) -> Result<RawResponse, ClientError> {
         tcp_execute(self.port, &self.token, req, sink)
     }
@@ -337,11 +337,12 @@ pub fn build_request_bytes(req: &HttpRequest, port: u16, token: &str) -> Vec<u8>
     out
 }
 
+type Sink<'a> = Option<&'a mut dyn FnMut(&[u8])>;
 fn tcp_execute(
     port: u16,
     token: &str,
     req: &HttpRequest,
-    sink: Option<&mut dyn FnMut(&[u8])>,
+    sink: Sink<'_>,
 ) -> Result<RawResponse, ClientError> {
     let timeout = Duration::from_secs(req.timeout_secs.max(1));
     let mut stream =
@@ -359,7 +360,7 @@ fn tcp_execute(
 /// the body at `MAX_WIRE + 1` so `validate_response` can reject oversize.
 fn read_response(
     stream: &mut TcpStream,
-    mut sink: Option<&mut dyn FnMut(&[u8])>,
+    mut sink: Sink<'_>,
 ) -> Result<RawResponse, ClientError> {
     let mut reader = std::io::BufReader::new(stream);
     let mut status_line = String::new();
@@ -485,7 +486,7 @@ fn read_line_capped<R: std::io::BufRead>(
             "header line too large",
         ));
     }
- *out = String::from_utf8_lossy(&buf).into_owned();
+    *out = String::from_utf8_lossy(&buf).into_owned();
     Ok(n)
 }
 

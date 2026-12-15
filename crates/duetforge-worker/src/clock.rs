@@ -43,18 +43,18 @@ impl FakeClock {
     /// Move time forward by `secs` (the tests do `self.now += 121` etc.).
     pub fn advance(&self, secs: i64) {
         let mut guard = self.now.lock().unwrap_or_else(|p| p.into_inner());
- *guard += secs;
+        *guard += secs;
     }
 
     pub fn set(&self, now: i64) {
         let mut guard = self.now.lock().unwrap_or_else(|p| p.into_inner());
- *guard = now;
+        *guard = now;
     }
 }
 
 impl Clock for FakeClock {
     fn now_secs(&self) -> i64 {
- *self.now.lock().unwrap_or_else(|p| p.into_inner())
+        *self.now.lock().unwrap_or_else(|p| p.into_inner())
     }
 }
 

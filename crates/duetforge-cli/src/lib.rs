@@ -169,7 +169,7 @@ fn dispatch_forge_status(a: &StatusArgs) -> i32 {
     if let Some(id) = &a.id {
         return finish(invoke("duetomation_get", &json!({"id": id})));
     }
-    finish(run_with_transport(|t| status_with(t)))
+    finish(run_with_transport(status_with))
 }
 
 // ------------------------------------------------------------ compat binary

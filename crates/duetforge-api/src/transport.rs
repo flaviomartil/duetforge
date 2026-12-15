@@ -6,9 +6,9 @@
 //!
 //! - [`crate::client::ApiClient`] — reqwest against the internal HTTP API.
 //! - [`BrowserTransport`] — pending placeholder delegating to the future
-//! `duetforge-browser` CDP driver; every operation soft-fails with a
-//! `pending integration` error until that crate lands. Wrap a real
-//! browser impl in [`AnyTransport::Browser`].
+//!   `duetforge-browser` CDP driver; every operation soft-fails with a
+//!   `pending integration` error until that crate lands. Wrap a real
+//!   browser impl in [`AnyTransport::Browser`].
 //!
 //! Error model: HTTP-level failure (non-2xx, transport error, no session)
 //! is reported in-band as `ApiResult { ok: false, status, error }` — TS

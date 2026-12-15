@@ -110,8 +110,10 @@ async fn child_process_bridge_lifecycle() {
         "fake-claude",
         "#!/bin/sh\ncat >/dev/null\necho 'hello from claude'\n",
     );
-    let mut cfg = BridgeConfig::default();
-    cfg.program = fake.display().to_string();
+    let cfg = BridgeConfig {
+        program: fake.display().to_string(),
+        ..Default::default()
+    };
     let mut bridge = ChildProcessSessionBridge::new(cfg);
 
     let session = bridge
@@ -156,9 +158,11 @@ async fn child_process_bridge_auth_failure_and_off_switch() {
         "#!/bin/sh\ncat >/dev/null\necho 'please run /login' >&2\nexit 3\n",
     );
     let off = tmp.path().join("duet-bridge.OFF");
-    let mut cfg = BridgeConfig::default();
-    cfg.program = fake.display().to_string();
-    cfg.off_file = Some(off.clone());
+    let cfg = BridgeConfig {
+        program: fake.display().to_string(),
+        off_file: Some(off.clone()),
+        ..Default::default()
+    };
     let mut bridge = ChildProcessSessionBridge::new(cfg);
 
     std::fs::write(&off, "").unwrap();
@@ -180,8 +184,10 @@ async fn child_process_bridge_auth_failure_and_off_switch() {
 #[tokio::test(flavor = "current_thread")]
 async fn child_process_bridge_missing_workspace_and_program() {
     let tmp = TempRoot::new("missing");
-    let mut cfg = BridgeConfig::default();
-    cfg.program = tmp.path().join("no-such-program").display().to_string();
+    let cfg = BridgeConfig {
+        program: tmp.path().join("no-such-program").display().to_string(),
+        ..Default::default()
+    };
     let mut bridge = ChildProcessSessionBridge::new(cfg);
     assert!(matches!(
         bridge

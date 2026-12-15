@@ -5,42 +5,42 @@
 //! of `test_openai_clients`). Ported semantics:
 //!
 //! - Same idempotency key + same content hash returns the existing job;
-//! same key + divergent content is `ForgeError::ContentConflict`
-//! (`409 idempotency_conflict` — see divergence note below).
+//!   same key + divergent content is `ForgeError::ContentConflict`
+//!   (`409 idempotency_conflict` — see divergence note below).
 //! - An explicit `Idempotency-Key` takes precedence over the content hash:
-//! with a key, dedupe is by key only; without one, dedupe is by
-//! `content_hash` under the auto-key replay windows.
+//!   with a key, dedupe is by key only; without one, dedupe is by
+//!   `content_hash` under the auto-key replay windows.
 //! - Replay: a completed answer replays for `RESULT_CACHE_SECS` (600s) from
-//! `ended_at`; a failure repeats for `FAILURE_CACHE_SECS` (60s) from the
-//! first delivery (`delivered_at`). A failure never delivered does not
-//! start its window, so a retry cannot cause a second send (
-//! `auto_key`/`told`). Explicit-key submissions replay their job
-//! regardless of these windows, as `submit()` does.
+//!   `ended_at`; a failure repeats for `FAILURE_CACHE_SECS` (60s) from the
+//!   first delivery (`delivered_at`). A failure never delivered does not
+//!   start its window, so a retry cannot cause a second send (
+//!   `auto_key`/`told`). Explicit-key submissions replay their job
+//!   regardless of these windows, as `submit()` does.
 //! - `delivered` is only recorded when the caller reports a successful
-//! write flush to the client; a client that closes early does not
-//! consume the result/failure.
+//!   write flush to the client; a client that closes early does not
+//!   consume the result/failure.
 //! - At most `MAX_OPEN_JOBS` (100) open jobs (`duetforge_core::limits`);
-//! input ≤ 32 KiB, answer ≤ 64 KiB, both as UTF-8 bytes.
+//!   input ≤ 32 KiB, answer ≤ 64 KiB, both as UTF-8 bytes.
 //! - Per-account assignment holds: suspend/resume, auto-suspend on
-//! `uncertain|quota_exhausted|login_required` outcomes and on cancel of a
-//! running job. A `manual` hold is not overwritten by a non-manual one
-//! (`_hold_account`).
+//!   `uncertain|quota_exhausted|login_required` outcomes and on cancel of a
+//!   running job. A `manual` hold is not overwritten by a non-manual one
+//!   (`_hold_account`).
 //! - `recent_assignments(account, hours)` counts assignments (accepted /
-//! running transitions) inside a rolling window, for `--duet-cap`.
+//!   running transitions) inside a rolling window, for `--duet-cap`.
 //! - `gc_expired` drops finished jobs older than `LEDGER_GC_SECS` (2 days).
 //!
 //! Divergences from the spec, by necessity of the fixed core crate:
 //!
 //! - The SQLite schema follows `duetforge_core::Job` (plus internal
-//! `ended_at`/`delivered_at`/`assigned_at` columns), `user_version = 1`.
-//! The ledger files (v2/v3, different columns) are not readable.
+//!   `ended_at`/`delivered_at`/`assigned_at` columns), `user_version = 1`.
+//!   The ledger files (v2/v3, different columns) are not readable.
 //! - `core::status::of(ContentConflict)` is 409 (fixed at integration;
-//! Parity).
+//!   Parity).
 //! - deadlines/TTL expiry (queued → expired) has no core field;
-//! reservation expiry (`reserve_expiry`) is ported, job TTL is not.
+//!   reservation expiry (`reserve_expiry`) is ported, job TTL is not.
 //! - Core `JobState::is_open` counts `uncertain|quota_exhausted|
 //! login_required` as open; the open-job count follows core, whereas
-//! The `ACTIVE_JOBS` counted only queued/offered/running.
+//!   The `ACTIVE_JOBS` counted only queued/offered/running.
 //!
 //! The ledger file must be a private regular file (0600, one hard link,
 //! owned by the current user) — as in `_check`. Identity

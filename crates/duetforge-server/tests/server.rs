@@ -23,9 +23,11 @@ struct Harness {
 
 fn harness(mutate: impl FnOnce(&mut ServerConfig)) -> Harness {
     let backend = Arc::new(InMemoryBackend::default());
-    let mut config = ServerConfig::default();
-    config.poll_interval = Duration::from_millis(5);
-    config.keepalive = Duration::from_millis(120);
+    let mut config = ServerConfig {
+        poll_interval: Duration::from_millis(5),
+        keepalive: Duration::from_millis(120),
+        ..Default::default()
+    };
     mutate(&mut config);
     let state =
         AppState::new(backend.clone() as Arc<dyn JobBackend>, config).expect("valid config");
@@ -52,9 +54,7 @@ async fn call(
     for (k, v) in headers {
         req = req.header(*k, *v);
     }
-    let req = req
-        .body(body.unwrap_or_else(|| Body::empty()))
-        .expect("request");
+    let req = req.body(body.unwrap_or_else(Body::empty)).expect("request");
     let resp = h.router.clone().oneshot(req).await.expect("oneshot");
     let status = resp.status();
     let hdrs = resp.headers().clone();

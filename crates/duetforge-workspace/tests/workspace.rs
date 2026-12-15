@@ -249,7 +249,6 @@ fn backup_lists_ledger_and_key_and_tracks_wal_siblings() {
     assert_eq!(missing[0].kind, duetforge_workspace::BackupKind::OwnerKey);
 }
 
-
 #[test]
 fn openapi_grants_add_workspace_routes_with_identity() {
     use duetforge_workspace::{build_connector_openapi, WorkspaceGrant};

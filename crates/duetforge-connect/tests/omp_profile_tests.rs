@@ -138,7 +138,7 @@ fn scan_skills_rules() {
     // folder without SKILL.md: silently ignored
     std::fs::create_dir_all(root.join("empty")).unwrap();
 
-    let (skills, skipped) = scan_skills(&[root.clone()]).unwrap();
+    let (skills, skipped) = scan_skills(std::slice::from_ref(&root)).unwrap();
     let names: Vec<&str> = skills.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(names, ["alpha", "beta"]);
     assert!(skills[0].listed);
