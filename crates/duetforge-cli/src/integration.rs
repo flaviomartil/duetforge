@@ -1269,6 +1269,9 @@ macro_rules! impl_browser_runner {
                     use duetforge_worker::runner::RunOutcome;
                     let timeout = (job.deadline - now_secs()).clamp(1, 3600) as f64;
                     let flag = move || cancel.is_cancelled();
+                    if let Err(e) = driver.start().await {
+                        return RunOutcome::Failed(e.to_string());
+                    }
                     let reply = driver.ask(&job.id, &job.input, timeout, &flag).await;
                     match reply.outcome {
                         Outcome::Completed => match reply.output {
