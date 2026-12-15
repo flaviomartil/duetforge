@@ -1918,6 +1918,7 @@ pub fn browser_driver_config(
     );
     cfg.chromium = chromium;
     if let Some(u) = url {
+        cfg.channel = duetforge_browser::driver::href_channel(&u);
         cfg.url = u;
     }
     cfg.headless = headless_flag;
