@@ -1920,10 +1920,8 @@ pub fn browser_driver_config(
     if let Some(u) = url {
         cfg.url = u;
     }
+    cfg.headless = headless_flag;
     cfg.apply_core_args(&core.chromium_args);
-    if headless_flag {
-        cfg.headless = true;
-    }
     cfg.session_file = Some(home.join("session.json"));
     cfg
 }
