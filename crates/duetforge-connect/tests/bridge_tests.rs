@@ -203,14 +203,19 @@ async fn child_process_bridge_missing_workspace_and_program() {
         Err(BridgeError::Spawn(_))
     ));
     // named workspace lookup
-    let mut cfg = BridgeConfig::default();
+    let mut cfg = BridgeConfig {
+        program: tmp.path().join("no-such-program").display().to_string(),
+        ..Default::default()
+    };
     cfg.workspaces
         .insert("proj".into(), tmp.path().to_path_buf());
     let mut bridge2 = ChildProcessSessionBridge::new(cfg);
-    assert!(bridge2
-        .start_session(StartSessionRequest::named_workspace("x", "proj"))
-        .await
-        .is_err()); // real claude absent — but not NoWorkspace
+    assert!(matches!(
+        bridge2
+            .start_session(StartSessionRequest::named_workspace("x", "proj"))
+            .await,
+        Err(BridgeError::Spawn(_))
+    ));
     assert!(matches!(
         bridge2
             .start_session(StartSessionRequest::named_workspace("x", "nope"))
