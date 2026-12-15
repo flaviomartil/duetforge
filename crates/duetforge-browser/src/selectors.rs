@@ -36,7 +36,12 @@ pub mod routes {
 
     /// One conversation channel.
     pub fn channel(id: &str) -> String {
-        format!("/duet/channel/{}", encode_uri_component(id))
+        let base = if id.starts_with("chan_") {
+            DUET
+        } else {
+            "/duet/channel"
+        };
+        format!("{base}/{}", encode_uri_component(id))
     }
 
     pub const TASKS: &str = "/duet/tasks";
@@ -57,13 +62,12 @@ pub mod selectors {
     pub const APP_ROOT: &str =
         r#"[data-duet-root], [data-testid="duet-root"], main [class*="duet"]"#;
     /// The message composer (textarea or contenteditable).
-    pub const COMPOSER: &str = r#"[data-testid="duet-composer"], textarea[placeholder*="message" i], textarea[placeholder*="duet" i], [contenteditable="true"][role="textbox"]"#;
-    pub const SEND_BUTTON: &str = r#"[data-testid="duet-send"], button[aria-label*="send" i], button[aria-label*="enviar" i]"#;
+    pub const COMPOSER: &str = r#"[data-testid="messages-composer"] textarea, [data-testid="duet-composer"], textarea[placeholder*="message" i], textarea[placeholder*="duet" i], [contenteditable="true"][role="textbox"]"#;
+    pub const SEND_BUTTON: &str = r#"[data-testid="duet-send"], button[aria-label="send" i], button[aria-label="send message" i], button[aria-label="enviar" i], button[aria-label="enviar mensagem" i], button[aria-label="보내기"]"#;
     /// One rendered message inside the thread.
-    pub const MESSAGE_ITEM: &str = r#"[data-testid="duet-message"], [data-message-id], [class*="message-row"], [class*="MessageBubble"]"#;
+    pub const MESSAGE_ITEM: &str = r#"[data-testid="messages-thread"] [data-row-bubble], [data-testid="duet-message"], [data-message-id], [class*="message-row"], [class*="MessageBubble"]"#;
     /// One channel in the sidebar / channel list.
-    pub const CHANNEL_ITEM: &str =
-        r#"nav a[href*="/duet/channel"], [data-testid="duet-channel-item"], [data-channel-id]"#;
+    pub const CHANNEL_ITEM: &str = r#"nav a[href^="/duet/chan_"], nav a[href*="/duet/channel"], [data-testid="duet-channel-item"], [data-channel-id]"#;
     /// One row in the task list.
     pub const TASK_ITEM: &str =
         r#"[data-testid="duet-task"], [data-task-id], [class*="task-row"], [class*="TaskRow"]"#;

@@ -41,7 +41,7 @@ fn selectors_match_spec_verbatim() {
     );
     assert_eq!(
         selectors::COMPOSER,
-        r#"[data-testid="duet-composer"], textarea[placeholder*="message" i], textarea[placeholder*="duet" i], [contenteditable="true"][role="textbox"]"#
+        r#"[data-testid="messages-composer"] textarea, [data-testid="duet-composer"], textarea[placeholder*="message" i], textarea[placeholder*="duet" i], [contenteditable="true"][role="textbox"]"#
     );
     assert_eq!(
         selectors::LOGIN_WALL,
@@ -50,6 +50,17 @@ fn selectors_match_spec_verbatim() {
     assert_eq!(selectors::ALL.len(), 11);
     assert_eq!(selectors::ALL[0].0, "appRoot");
     assert_eq!(selectors::ALL[10].0, "loginWall");
+}
+
+#[test]
+fn channel_routes_support_current_and_legacy_ids() {
+    assert!(selectors::CHANNEL_ITEM.contains(r#"nav a[href^="/duet/chan_"]"#));
+    assert!(selectors::MESSAGE_ITEM.contains("[data-row-bubble]"));
+    assert!(selectors::SEND_BUTTON.contains(r#"button[aria-label="send" i]"#));
+    assert!(!selectors::SEND_BUTTON.contains("aria-label*="));
+    assert_eq!(routes::channel("chan_123"), "/duet/chan_123");
+    assert_eq!(routes::channel("chan_a/b"), "/duet/chan_a%2Fb");
+    assert_eq!(routes::channel("a/b"), "/duet/channel/a%2Fb");
 }
 
 #[test]

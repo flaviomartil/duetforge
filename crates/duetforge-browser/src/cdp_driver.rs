@@ -464,8 +464,20 @@ impl BrowserDriver for CdpDriver {
             Some(id) => routes::channel(id),
             None => routes::DUET.to_string(),
         };
-        self.goto_route(&route).await?;
+        let target = self.goto_route(&route).await?;
         self.wait_visible(sel::COMPOSER).await?;
+        if channel_id.is_some() {
+            let url = self.page_url().await.ok_or(BrowserError::ChannelChanged)?;
+            if url
+                .split(['?', '#'])
+                .next()
+                .unwrap_or("")
+                .trim_end_matches('/')
+                != target
+            {
+                return Err(BrowserError::ChannelChanged);
+            }
+        }
         let before = self
             .eval_value(page_js::count_expr(sel::MESSAGE_ITEM))
             .await
@@ -478,6 +490,9 @@ impl BrowserDriver for CdpDriver {
                 json!({"composerSel": sel::COMPOSER, "messageSel": sel::MESSAGE_ITEM, "message": message}),
             )
             .await?;
+        if filled.get("draft").and_then(|v| v.as_bool()) == Some(true) {
+            return Err(BrowserError::DraftPresent);
+        }
         if filled.get("ok").and_then(|v| v.as_bool()) != Some(true) {
             return Ok(SendResult {
                 sent: false,
@@ -488,7 +503,7 @@ impl BrowserDriver for CdpDriver {
         // caller-side probe below when a clickable button exists).
         let clicked = self
             .eval_value(format!(
-                "[...document.querySelectorAll({})].find(el => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length) && !el.disabled)?.click() !== undefined",
+                "(() => {{ const button = [...document.querySelectorAll({})].find(el => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length) && !el.disabled); if (!button) return false; button.click(); return true; }})()",
                 serde_json::to_string(sel::SEND_BUTTON).unwrap_or_default()
             ))
             .await

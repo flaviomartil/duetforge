@@ -315,8 +315,9 @@ pub const MAP_CHANNELS: &str = r#"
 
 /// browser `readThread` $$eval map. Arg: selector string.
 pub const MAP_MESSAGES: &str = r#"
-(sel) => Array.from(document.querySelectorAll(sel)).map((el, i) => {
-  const fromAttr = el.getAttribute('data-role');
+(sel) => Array.from(document.querySelectorAll(sel)).filter(el => !el.querySelector(sel)).map((el, i) => {
+  const side = el.closest('[data-side]')?.getAttribute('data-side');
+  const fromAttr = el.getAttribute('data-role') ?? (side === 'agent' ? 'assistant' : side === 'user' ? 'user' : null);
   const fromClass = (el.className ?? '').toString();
   const role = fromAttr ??
     (fromClass.toLowerCase().includes('user') ? 'user' : /\bassistant\b|assistant/i.test(fromClass) ? 'assistant' : 'unknown');
@@ -423,6 +424,8 @@ pub const SEND_IN_PAGE: &str = r#"
   const before = document.querySelectorAll(messageSel).length;
   const composer = [...document.querySelectorAll(composerSel)].find(shown) ?? document.querySelector(composerSel);
   if (!composer) return { ok: false, clicked: false, before: before };
+  const draft = composer.isContentEditable ? composer.textContent : composer.value;
+  if (draft && draft !== message) return { ok: false, draft: true };
   composer.focus();
   if (composer.tagName === 'TEXTAREA') {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(composer, message);
