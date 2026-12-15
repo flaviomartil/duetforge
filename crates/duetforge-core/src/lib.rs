@@ -93,7 +93,7 @@ impl Config {
             duet_cap,
             duet_api_base: std::env::var("DUETFORGE_API_BASE")
                 .unwrap_or_else(|_| "https://claude.ai".into()),
-            chromium_args: vec!["--headless=new".into(), "--no-sandbox".into()],
+            chromium_args: vec!["--no-sandbox".into()],
         }
     }
 
