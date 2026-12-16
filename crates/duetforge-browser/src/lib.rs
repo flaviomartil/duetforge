@@ -36,6 +36,7 @@ pub mod cdp_driver;
 pub mod cookies;
 pub mod driver;
 pub mod error;
+pub mod focus;
 pub mod mock;
 pub mod page_js;
 pub mod queue;
