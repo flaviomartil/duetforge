@@ -17,6 +17,7 @@
 use crate::driver::*;
 use crate::error::{BrowserError, Result};
 use crate::page_js;
+use crate::probe;
 use crate::receipts::Receipts;
 use crate::selectors::routes;
 use crate::selectors::selectors as sel;
@@ -34,6 +35,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 const NAV_TIMEOUT: Duration = Duration::from_secs(20);
+const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 
 struct CdpInner {
     browser: Option<Browser>,
@@ -137,6 +139,28 @@ impl CdpDriver {
 
     fn set_code(&self, code: &str) {
         self.inner.lock().unwrap().last_code = code.to_string();
+    }
+
+    async fn attached_status(&self, closed: bool, dead: bool) -> Option<Status> {
+        if closed || self.is_busy() || self.inner.lock().unwrap().page.is_some() {
+            return None;
+        }
+        let endpoint = self.cfg.attach.as_deref()?;
+        let provider = self.cfg.provider;
+        let mk = |code: &str, ready: bool| Status::details(provider, code, ready, dead);
+        let found = match probe::fetch(endpoint, PROBE_TIMEOUT).await? {
+            Ok(found) => found,
+            Err(e) => return Some(mk(&e.code(), false)),
+        };
+        if let Err(e) = probe::session_state(provider, &found.pages) {
+            return Some(mk(&e.code(), false));
+        }
+        let unbound = provider != Provider::Duetomation || self.cfg.channel.is_none();
+        Some(if unbound {
+            mk("ready", true)
+        } else {
+            mk("browser_starting", false)
+        })
     }
 
     fn page_handle(&self) -> Result<Page> {
@@ -452,6 +476,10 @@ impl BrowserDriver for CdpDriver {
             let inner = self.inner.lock().unwrap();
             (self.closed.load(Ordering::SeqCst), inner.dead)
         };
+        if let Some(s) = self.attached_status(closed, dead).await {
+            self.set_code(&s.code);
+            return s;
+        }
         let s = run_status(
             self,
             &self.receipts,

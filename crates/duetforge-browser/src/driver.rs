@@ -460,7 +460,7 @@ pub(crate) fn href_parts(href: &str) -> Option<(String, String, String)> {
     Some((scheme.to_lowercase(), host.to_lowercase(), path.to_string()))
 }
 
-fn is_login_path(path: &str) -> bool {
+pub(crate) fn is_login_path(path: &str) -> bool {
     // JS: /^\/(?:login|logout|signin|auth)(?:\/|$)/ — on the raw pathname.
     for prefix in ["/login", "/logout", "/signin", "/auth"] {
         if path == prefix || path.starts_with(&format!("{prefix}/")) {
@@ -997,11 +997,21 @@ pub async fn run_status<S: PageSession>(
     let attempt: Result<Status> = async {
         let facts = session.facts().await?;
         let (_, _, path) = href_parts(&facts.href).ok_or(BrowserError::LoginRequired)?;
-        if cfg.provider == Provider::Duetomation
-            && cfg.channel.is_none()
-            && !path.starts_with("/duet/chan_")
-        {
-            return Ok(mk("browser_channel_required", false));
+        if cfg.provider == Provider::Duetomation && cfg.channel.is_none() {
+            let selected = extract_channel(&path);
+            if selected.is_some() && !facts.ready {
+                return Ok(mk("browser_page_not_ready", false));
+            }
+            if facts.draft {
+                return Ok(mk("browser_draft_present", false));
+            }
+            let mut s = mk("ready", true);
+            if let Some(selected) = selected {
+                let checked = session.duet_snapshot(receipts, false, &selected).await?;
+                s.account_identity_verified = true;
+                s.channel = checked.channel.or(Some(selected));
+            }
+            return Ok(s);
         }
         if !facts.ready {
             return Ok(mk("browser_page_not_ready", false));
@@ -1011,16 +1021,6 @@ pub async fn run_status<S: PageSession>(
         }
         match cfg.provider {
             Provider::Duetomation => {
-                if cfg.channel.is_none() {
-                    let Some(selected) = extract_channel(&path) else {
-                        return Ok(mk("browser_channel_required", false));
-                    };
-                    let checked = session.duet_snapshot(receipts, false, &selected).await?;
-                    let mut s = mk("browser_channel_selected", false);
-                    s.account_identity_verified = true;
-                    s.channel = checked.channel.or(Some(selected));
-                    return Ok(s);
-                }
                 let channel = cfg.channel.clone().unwrap_or_default();
                 let state = session.duet_snapshot(receipts, true, &channel).await?;
                 let ready = state.working == Some(false);
