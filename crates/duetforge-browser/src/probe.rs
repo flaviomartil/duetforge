@@ -154,6 +154,10 @@ pub fn session_state(provider: Provider, pages: &[ProbePage]) -> Result<()> {
         Err(BrowserError::PageNotReady)
     }
 }
+pub fn may_open_tab(probe: &AttachProbe) -> bool {
+    probe.browser.starts_with("HeadlessChrome") || probe.pages.iter().any(|p| p.kind == "page")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,5 +245,23 @@ mod tests {
                 "browser_page_not_ready"
             );
         }
+    }
+
+    #[test]
+    fn tab_needs_an_existing_window_unless_headless() {
+        let headed = |pages| AttachProbe {
+            browser: "Chrome/159.0.0.0".into(),
+            pages,
+        };
+        assert!(may_open_tab(&headed(vec![page("about:blank", "")])));
+        assert!(!may_open_tab(&headed(vec![])));
+        assert!(!may_open_tab(&headed(vec![ProbePage {
+            kind: "browser_ui".into(),
+            ..Default::default()
+        }])));
+        assert!(may_open_tab(&AttachProbe {
+            browser: "HeadlessChrome/159.0.0.0".into(),
+            pages: vec![],
+        }));
     }
 }

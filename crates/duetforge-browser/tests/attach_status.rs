@@ -4,6 +4,7 @@
 
 use duetforge_browser::cdp_driver::CdpDriver;
 use duetforge_browser::driver::{BrowserDriver, DriverConfig, Provider, Status};
+use duetforge_browser::error::BrowserError;
 use serde_json::json;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -203,4 +204,12 @@ async fn status_is_not_a_probe_once_the_driver_is_closed() {
     assert_eq!(status.code, "browser_closed");
     assert!(status.restart_required);
     assert!(browser.requests().is_empty());
+}
+
+#[tokio::test]
+async fn start_refuses_to_open_a_window_in_a_headed_browser_without_pages() {
+    let browser = FakeBrowser::spawn("Chrome/159.0.0.0", json!([]));
+    let err = driver(&browser.endpoint(), None).start().await.unwrap_err();
+    assert!(matches!(err, BrowserError::PageNotReady), "{err}");
+    assert_read_only(&browser);
 }

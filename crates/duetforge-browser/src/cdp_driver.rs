@@ -400,6 +400,11 @@ impl BrowserDriver for CdpDriver {
         }
         let (browser, mut handler, frontmost) = match &self.cfg.attach {
             Some(url) => {
+                let listing = probe::fetch(url, PROBE_TIMEOUT).await.and_then(|r| r.ok());
+                if listing.as_ref().is_some_and(|l| !probe::may_open_tab(l)) {
+                    tracing::warn!("attached browser has no open window; not creating one");
+                    return Err(BrowserError::PageNotReady);
+                }
                 let (b, h) = Browser::connect(url.as_str()).await.map_err(|e| {
                     tracing::warn!(error = %e, "browser attach failed");
                     BrowserError::DriverUnavailable

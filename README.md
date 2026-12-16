@@ -166,7 +166,7 @@ duetforge login
 duetforge mcp
 ```
 
-In attach mode DuetForge opens one tab in that browser, never injects `session.json` cookies into it, and leaves the browser running on shutdown. The variable applies to `serve`, `login` and `mcp` alike. Keep the debugging port on loopback: anyone who can reach it controls the browser.
+In attach mode DuetForge opens one background tab in an existing window of that browser, never injects `session.json` cookies into it, and leaves the browser running on shutdown. It never activates, raises or moves the window, and refuses to open a tab when a headed browser has no window. Status reads the endpoint over plain HTTP (`/json/version` and `/json/list`) before any session is attached, so it reports `ready`, `login_required`, `browser_human_check_required`, `browser_page_not_ready` or `browser_driver_unavailable` without touching the browser. The variable applies to `serve`, `login` and `mcp` alike. Keep the debugging port on loopback: anyone who can reach it controls the browser.
 
 ### CLI (`chat`, `submit`, `status`, …)
 
