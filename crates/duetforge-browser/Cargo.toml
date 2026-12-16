@@ -27,3 +27,6 @@ tracing = { workspace = true }
 async-trait = "0.1"
 fs2 = "0.4"
 duetforge-core = { workspace = true }
+
+[dev-dependencies]
+tungstenite = "0.23"

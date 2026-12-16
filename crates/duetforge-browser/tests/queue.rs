@@ -2,6 +2,9 @@
 //! serial execution, non-retrying asks, read-probe retry, profile
 //! binding fence, cancel-during-send -> uncertain, health sanitisation.
 
+mod common;
+
+use common::Scratch;
 use duetforge_browser::bridge::{factory_from, BridgeConfig, BrowserBridge};
 use duetforge_browser::driver::{DriverConfig, Provider};
 use duetforge_browser::error::Outcome;
@@ -270,4 +273,90 @@ async fn not_ready_bridge_does_not_consume_ask() {
     mock.mutate(|s| s.facts.login = false);
     assert!(runner.once().await.unwrap());
     assert_eq!(mock.call_count("compose"), 1);
+}
+
+fn unbound(tag: &str) -> (Scratch, Arc<MockDriver>, Arc<RecordingSink>, BrowserQueue) {
+    let dir = Scratch::new(tag);
+    let home = dir.path().to_path_buf();
+    let mut cfg = DriverConfig::new(
+        Provider::Duetomation,
+        home.join("profile"),
+        home.join("receipts"),
+    );
+    cfg.stable_ms = 0;
+    let mut state = MockState::default();
+    state.facts.href = "https://claude.ai/duet".into();
+    let mock = Arc::new(MockDriver::with_state(cfg, state));
+    let mut bcfg = BridgeConfig::new(
+        Provider::Duetomation,
+        home.clone(),
+        std::env::current_exe().unwrap(),
+    );
+    bcfg.url = Some("https://claude.ai/duet".into());
+    let bridge = Arc::new(BrowserBridge::new(bcfg, factory_from(mock.clone())).unwrap());
+    let sink = Arc::new(RecordingSink::default());
+    let queue = BrowserQueue::new(bridge, sink.clone(), 100);
+    (dir, mock, sink, queue)
+}
+
+#[tokio::test]
+async fn unbound_ask_fails_before_dispatch_and_the_read_behind_it_runs() {
+    let (_dir, mock, sink, queue) = unbound("queue-unbound-order");
+    let runner = queue.runner();
+
+    let ask = queue.submit_ask("job-1", "hello", 10.0).await.unwrap();
+    let shot = queue.submit_screenshot(false).await.unwrap();
+
+    assert!(runner.once().await.unwrap(), "the ask is answered at once");
+    let reply = ask.reply.await.unwrap();
+    assert_eq!(reply.outcome, Outcome::Failed);
+    assert_eq!(reply.code.as_deref(), Some("browser_channel_required"));
+    assert!(reply.output.is_none());
+
+    assert!(
+        runner.once().await.unwrap(),
+        "the read behind it still runs"
+    );
+    assert!(shot.await.unwrap().is_ok());
+
+    assert!(!runner.once().await.unwrap());
+    assert_eq!(mock.call_count("send_click"), 0);
+    assert_eq!(
+        *sink.finished.lock().unwrap(),
+        vec![("job-1".to_string(), "failed".to_string(), None)]
+    );
+}
+
+#[tokio::test]
+async fn unbound_ask_does_not_leave_its_caller_or_the_queue_waiting() {
+    let (_dir, mock, sink, queue) = unbound("queue-unbound-loop");
+    queue.start().await;
+
+    let first = queue.submit_ask("job-a", "one", 10.0).await.unwrap();
+    let shot = queue.submit_screenshot(false).await.unwrap();
+    let second = queue.submit_ask("job-b", "two", 10.0).await.unwrap();
+    let dump = queue.submit_dump(None).await.unwrap();
+
+    let wait = Duration::from_secs(20);
+    for ask in [first, second] {
+        let reply = tokio::time::timeout(wait, ask.reply)
+            .await
+            .expect("ask caller left waiting")
+            .unwrap();
+        assert_eq!(reply.outcome, Outcome::Failed);
+        assert_eq!(reply.code.as_deref(), Some("browser_channel_required"));
+    }
+    assert!(tokio::time::timeout(wait, shot)
+        .await
+        .expect("read left waiting")
+        .unwrap()
+        .is_ok());
+    assert!(tokio::time::timeout(wait, dump)
+        .await
+        .expect("read left waiting")
+        .unwrap()
+        .is_ok());
+    assert_eq!(mock.call_count("send_click"), 0);
+    assert_eq!(sink.finished.lock().unwrap().len(), 2);
+    queue.close().await;
 }

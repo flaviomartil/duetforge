@@ -39,6 +39,7 @@ pub mod error;
 pub mod focus;
 pub mod mock;
 pub mod page_js;
+mod probe;
 pub mod queue;
 pub mod receipts;
 pub mod selectors;

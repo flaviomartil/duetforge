@@ -43,6 +43,7 @@ pub struct MockState {
     pub dump: PageDump,
     pub cookies: Vec<Cookie>,
     pub ask_delay_ms: u64,
+    pub start_failures: Vec<String>,
     // scripted session progress
     pub compose_prompt: Option<String>,
     pub sent: bool,
@@ -119,6 +120,7 @@ impl Default for MockState {
                 same_site: Some("Lax".into()),
             }],
             ask_delay_ms: 0,
+            start_failures: Vec::new(),
             compose_prompt: None,
             sent: false,
             turn: 0,
@@ -389,6 +391,12 @@ impl BrowserDriver for MockDriver {
         self.record("start");
         if self.closed.load(Ordering::SeqCst) {
             return Err(BrowserError::Closed);
+        }
+        {
+            let mut s = self.state.lock().unwrap();
+            if !s.start_failures.is_empty() {
+                return Err(BrowserError::from_code(&s.start_failures.remove(0)));
+            }
         }
         self.set_code("ready");
         Ok(())

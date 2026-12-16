@@ -269,6 +269,19 @@ impl BrowserRunner {
             Err(mpsc::error::TryRecvError::Empty) => return Ok(false),
             Err(mpsc::error::TryRecvError::Disconnected) => return Ok(false),
         };
+        let unbound = self.provider == Provider::Duetomation && self.bridge.channel().is_none();
+        let op = match op {
+            Op::Ask { job_id, reply, .. } if unbound => {
+                self.sink.finish(&job_id, Outcome::Failed, None).await;
+                let _ = reply.send(crate::bridge::BridgeAsk {
+                    outcome: Outcome::Failed,
+                    output: None,
+                    code: Some(BrowserError::ChannelRequired.code()),
+                });
+                return Ok(true);
+            }
+            op => op,
+        };
         match op {
             Op::Ask {
                 job_id,
