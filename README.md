@@ -1,6 +1,8 @@
 ![DuetForge](docs/assets/duetforge.webp)
 
 # DuetForge
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-flaviomartil-duetforge-6ee2ee70/badge.svg)](https://www.tensorblock.co/mcp/servers/github-flaviomartil-duetforge-6ee2ee70)
+
 
 Run Claude Duets from your terminal, an MCP client or a local HTTP service. One Rust binary manages your browser session, queues jobs and keeps a local SQLite record so you can retry a request without submitting it twice.
 
