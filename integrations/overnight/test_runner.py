@@ -20,6 +20,41 @@ def response(**changes):
     return json.dumps({**result, **changes}).encode(), None
 
 
+class RunnerCliTests(unittest.TestCase):
+    def test_cli_loads_policy_in_script_and_module_modes(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        work = Path(directory.name)
+        root = Path(__file__).resolve().parents[2]
+        config = root / "examples/overnight/config.json"
+        rules = work / "policy.yml"
+        rules.write_text(json.dumps({
+            "enabled": True, "overnight": False, "auto_approve": False,
+            "projects": {"demo": {"enabled": True, "mode": "improve"}},
+            "blocked_commands": [],
+            "quota": {"reserve_percent": 25, "max_spend_percent": 20},
+        }), encoding="utf-8")
+        entries = (
+            ("integrations/overnight/runner.py",),
+            ("-m", "integrations.overnight.runner"),
+        )
+        for index, entry in enumerate(entries):
+            for with_policy in (True, False):
+                with self.subTest(entry=entry, with_policy=with_policy):
+                    output = work / f"out-{index}-{with_policy}"
+                    # Without a policy the runner must work without site-packages.
+                    python_flags = [] if with_policy else ["-S"]
+                    policy_flags = ["--policy", str(rules)] if with_policy else []
+                    result = subprocess.run(
+                        [sys.executable, *python_flags, *entry, "--config", str(config),
+                         "--output", str(output), "--dry-run", *policy_flags],
+                        cwd=root, capture_output=True, text=True, timeout=10,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    report = (output / "REPORT.md").read_text(encoding="utf-8")
+                    self.assertIn("demo (improve) — completed", report)
+
+
 class RunnerTests(unittest.TestCase):
     def setUp(self):
         stack = ExitStack()
