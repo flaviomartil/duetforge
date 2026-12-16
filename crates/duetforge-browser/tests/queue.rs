@@ -2,6 +2,9 @@
 //! serial execution, non-retrying asks, read-probe retry, profile
 //! binding fence, cancel-during-send -> uncertain, health sanitisation.
 
+mod common;
+
+use common::Scratch;
 use duetforge_browser::bridge::{factory_from, BridgeConfig, BrowserBridge};
 use duetforge_browser::driver::{DriverConfig, Provider};
 use duetforge_browser::error::Outcome;
@@ -270,4 +273,44 @@ async fn not_ready_bridge_does_not_consume_ask() {
     mock.mutate(|s| s.facts.login = false);
     assert!(runner.once().await.unwrap());
     assert_eq!(mock.call_count("compose"), 1);
+}
+
+#[tokio::test]
+async fn unbound_bridge_runs_reads_and_leaves_asks_queued() {
+    let dir = Scratch::new("queue-unbound");
+    let home = dir.path().to_path_buf();
+    let mut cfg = DriverConfig::new(
+        Provider::Duetomation,
+        home.join("profile"),
+        home.join("receipts"),
+    );
+    cfg.stable_ms = 0;
+    let mut state = MockState::default();
+    state.facts.href = "https://claude.ai/duet".into();
+    let mock = Arc::new(MockDriver::with_state(cfg, state));
+    let mut bcfg = BridgeConfig::new(
+        Provider::Duetomation,
+        home.clone(),
+        std::env::current_exe().unwrap(),
+    );
+    bcfg.url = Some("https://claude.ai/duet".into());
+    let bridge = Arc::new(BrowserBridge::new(bcfg, factory_from(mock.clone())).unwrap());
+    let sink = Arc::new(RecordingSink::default());
+    let queue = BrowserQueue::new(bridge, sink.clone(), 100);
+    let runner = queue.runner();
+
+    let shot = queue.submit_screenshot(false).await.unwrap();
+    let mut ask = queue.submit_ask("job-1", "hello", 10.0).await.unwrap();
+
+    assert!(runner.once().await.unwrap(), "reads run without a channel");
+    assert!(shot.await.unwrap().is_ok());
+    for _ in 0..3 {
+        assert!(!runner.once().await.unwrap(), "an ask waits for a channel");
+    }
+    assert!(matches!(
+        ask.reply.try_recv(),
+        Err(tokio::sync::oneshot::error::TryRecvError::Empty)
+    ));
+    assert_eq!(mock.call_count("send_click"), 0);
+    assert!(sink.finished.lock().unwrap().is_empty());
 }

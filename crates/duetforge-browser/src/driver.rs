@@ -264,6 +264,9 @@ impl AskReply {
 /// Driver status payload (mjs `details()`), sanitised for queue state.
 #[derive(Debug, Clone, Serialize)]
 pub struct Status {
+    /// With a bound channel this means a job can be asked now. With no
+    /// bound channel it means the session is usable for read and
+    /// navigation tools; asking still needs a channel.
     pub ready: bool,
     pub code: String,
     pub provider: String,
@@ -271,6 +274,9 @@ pub struct Status {
     pub context: String,
     pub account_identity_verified: bool,
     pub restart_required: bool,
+    /// `driver` when the attached session was read, `endpoint_probe` when
+    /// the answer is a heuristic read of the DevTools endpoint alone.
+    pub source: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -290,9 +296,15 @@ impl Status {
             },
             account_identity_verified: false,
             restart_required,
+            source: "driver".to_string(),
             channel: None,
             account_identity_sha256: None,
         }
+    }
+
+    pub(crate) fn from_probe(mut self) -> Self {
+        self.source = "endpoint_probe".to_string();
+        self
     }
 }
 
@@ -997,22 +1009,6 @@ pub async fn run_status<S: PageSession>(
     let attempt: Result<Status> = async {
         let facts = session.facts().await?;
         let (_, _, path) = href_parts(&facts.href).ok_or(BrowserError::LoginRequired)?;
-        if cfg.provider == Provider::Duetomation && cfg.channel.is_none() {
-            let selected = extract_channel(&path);
-            if selected.is_some() && !facts.ready {
-                return Ok(mk("browser_page_not_ready", false));
-            }
-            if facts.draft {
-                return Ok(mk("browser_draft_present", false));
-            }
-            let mut s = mk("ready", true);
-            if let Some(selected) = selected {
-                let checked = session.duet_snapshot(receipts, false, &selected).await?;
-                s.account_identity_verified = true;
-                s.channel = checked.channel.or(Some(selected));
-            }
-            return Ok(s);
-        }
         if !facts.ready {
             return Ok(mk("browser_page_not_ready", false));
         }
@@ -1021,7 +1017,9 @@ pub async fn run_status<S: PageSession>(
         }
         match cfg.provider {
             Provider::Duetomation => {
-                let channel = cfg.channel.clone().unwrap_or_default();
+                let Some(channel) = cfg.channel.clone().or_else(|| extract_channel(&path)) else {
+                    return Ok(mk("ready", true));
+                };
                 let state = session.duet_snapshot(receipts, true, &channel).await?;
                 let ready = state.working == Some(false);
                 let mut s = mk(

@@ -10,13 +10,13 @@ use tokio::net::TcpStream;
 const MAX_BODY: usize = 1 << 20;
 
 #[derive(Debug, Clone, Deserialize, Default)]
-pub struct ProbePage {
+pub(crate) struct ProbePage {
     #[serde(rename = "type", default)]
-    pub kind: String,
+    pub(crate) kind: String,
     #[serde(default)]
-    pub url: String,
+    pub(crate) url: String,
     #[serde(default)]
-    pub title: String,
+    pub(crate) title: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -26,22 +26,32 @@ struct VersionDoc {
 }
 
 #[derive(Debug, Clone)]
-pub struct AttachProbe {
-    pub browser: String,
-    pub pages: Vec<ProbePage>,
+pub(crate) struct AttachProbe {
+    pub(crate) browser: String,
+    pub(crate) pages: Vec<ProbePage>,
 }
-pub fn parse_endpoint(endpoint: &str) -> Option<(String, u16)> {
-    let rest = endpoint.trim().strip_prefix("http://")?;
-    let authority = rest.split(['/', '?', '#']).next()?;
-    let (host, port) = authority.rsplit_once(':')?;
-    let host = host.trim_start_matches('[').trim_end_matches(']');
-    if host.is_empty() {
-        return None;
+
+pub(crate) fn parse_endpoint(endpoint: &str) -> Result<Option<(String, u16)>> {
+    let endpoint = endpoint.trim();
+    let Some(rest) = endpoint
+        .strip_prefix("http://")
+        .or_else(|| endpoint.strip_prefix("ws://"))
+    else {
+        return Ok(None);
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.contains('@') {
+        return Err(BrowserError::UrlRefused);
     }
-    Some((
-        host.to_string(),
-        port.parse::<u16>().ok().filter(|p| *p > 0)?,
-    ))
+    let Some((host, port)) = authority.rsplit_once(':') else {
+        return Ok(None);
+    };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let port = port.parse::<u16>().ok().filter(|p| *p > 0);
+    Ok(match (host.is_empty(), port) {
+        (false, Some(port)) => Some((host.to_string(), port)),
+        _ => None,
+    })
 }
 
 async fn get(host: &str, port: u16, path: &str) -> Result<Vec<u8>> {
@@ -115,8 +125,13 @@ async fn fetch_inner(host: &str, port: u16) -> Result<AttachProbe> {
         pages,
     })
 }
-pub async fn fetch(endpoint: &str, timeout: Duration) -> Option<Result<AttachProbe>> {
-    let (host, port) = parse_endpoint(endpoint)?;
+
+pub(crate) async fn fetch(endpoint: &str, timeout: Duration) -> Option<Result<AttachProbe>> {
+    let (host, port) = match parse_endpoint(endpoint) {
+        Ok(Some(found)) => found,
+        Ok(None) => return None,
+        Err(e) => return Some(Err(e)),
+    };
     Some(
         tokio::time::timeout(timeout, fetch_inner(&host, port))
             .await
@@ -128,21 +143,46 @@ fn is_challenge_title(title: &str) -> bool {
     let low = title.to_lowercase();
     low.contains("just a moment") || low.contains("attention required")
 }
-pub fn session_state(provider: Provider, pages: &[ProbePage]) -> Result<()> {
+
+fn is_challenge(url: &str, path: &str, title: &str) -> bool {
+    is_challenge_title(title) || path.starts_with("/cdn-cgi/") || url.contains("__cf_chl")
+}
+
+fn is_browser_error_page(url: &str) -> bool {
+    url.starts_with("chrome-error://")
+}
+
+fn is_session_route(provider: Provider, path: &str) -> bool {
+    let root = match provider {
+        Provider::Duetomation => "/duet",
+        Provider::Musemation => "/thread",
+    };
+    path == root
+        || path
+            .strip_prefix(root)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+pub(crate) fn session_state(provider: Provider, pages: &[ProbePage]) -> Result<()> {
     let mut login = false;
     let mut challenge = false;
+    let mut broken = false;
     for page in pages.iter().filter(|p| p.kind == "page") {
+        if is_browser_error_page(&page.url) {
+            broken = true;
+            continue;
+        }
         let Some((scheme, host, path)) = href_parts(&page.url) else {
             continue;
         };
         if scheme != "https" || host != provider.host() {
             continue;
         }
-        if is_challenge_title(&page.title) {
+        if is_challenge(&page.url, &path, &page.title) {
             challenge = true;
         } else if is_login_path(&path) {
             login = true;
-        } else {
+        } else if is_session_route(provider, &path) {
             return Ok(());
         }
     }
@@ -150,11 +190,14 @@ pub fn session_state(provider: Provider, pages: &[ProbePage]) -> Result<()> {
         Err(BrowserError::HumanCheckRequired)
     } else if login {
         Err(BrowserError::LoginRequired)
+    } else if broken {
+        Err(BrowserError::NavigationFailed)
     } else {
         Err(BrowserError::PageNotReady)
     }
 }
-pub fn may_open_tab(probe: &AttachProbe) -> bool {
+
+pub(crate) fn may_open_tab(probe: &AttachProbe) -> bool {
     probe.browser.starts_with("HeadlessChrome") || probe.pages.iter().any(|p| p.kind == "page")
 }
 
@@ -170,26 +213,48 @@ mod tests {
         }
     }
 
+    fn code(pages: &[ProbePage]) -> String {
+        session_state(Provider::Duetomation, pages)
+            .unwrap_err()
+            .code()
+    }
+
     #[test]
-    fn parse_endpoint_accepts_only_http_with_port() {
+    fn parse_endpoint_accepts_only_http_or_ws_with_port() {
+        let parse = |s: &str| parse_endpoint(s).unwrap();
         assert_eq!(
-            parse_endpoint("http://127.0.0.1:19335"),
+            parse("http://127.0.0.1:19335"),
             Some(("127.0.0.1".into(), 19335))
         );
         assert_eq!(
-            parse_endpoint("http://localhost:9222/"),
+            parse("http://localhost:9222/"),
             Some(("localhost".into(), 9222))
         );
+        assert_eq!(parse("http://[::1]:9222"), Some(("::1".into(), 9222)));
         assert_eq!(
-            parse_endpoint("http://[::1]:9222"),
-            Some(("::1".into(), 9222))
+            parse("ws://127.0.0.1:9222/devtools/browser/x"),
+            Some(("127.0.0.1".into(), 9222))
         );
-        assert_eq!(
-            parse_endpoint("ws://127.0.0.1:9222/devtools/browser/x"),
-            None
-        );
-        assert_eq!(parse_endpoint("http://127.0.0.1"), None);
-        assert_eq!(parse_endpoint("http://127.0.0.1:0"), None);
+        assert_eq!(parse("https://127.0.0.1:9222"), None);
+        assert_eq!(parse("http://127.0.0.1"), None);
+        assert_eq!(parse("http://127.0.0.1:0"), None);
+        assert_eq!(parse("http://[::1]"), None);
+    }
+
+    #[test]
+    fn parse_endpoint_refuses_userinfo_without_resolving_it() {
+        for (scheme, userinfo, rest) in [
+            ("http", "name:word", "127.0.0.1:9222"),
+            ("http", "name", "127.0.0.1:9222/"),
+            ("ws", ":word", "localhost:9222/devtools/browser/x"),
+            ("http", "127.0.0.1:9222", "evil.example:80"),
+        ] {
+            let endpoint = format!("{scheme}://{userinfo}@{rest}");
+            assert!(
+                matches!(parse_endpoint(&endpoint), Err(BrowserError::UrlRefused)),
+                "{endpoint}"
+            );
+        }
     }
 
     #[test]
@@ -200,6 +265,7 @@ mod tests {
             &[page("https://claude.ai/duet/chan_abcdefgh", "bott")]
         )
         .is_ok());
+        assert!(session_state(duet, &[page("https://claude.ai/duet", "")]).is_ok());
         assert!(session_state(
             duet,
             &[
@@ -209,24 +275,14 @@ mod tests {
         )
         .is_ok());
         assert_eq!(
-            session_state(
-                duet,
-                &[page("https://claude.ai/login?next=%2Fduet", "Login")]
-            )
-            .unwrap_err()
-            .code(),
+            code(&[page("https://claude.ai/login?next=%2Fduet", "Login")]),
             "login_required"
         );
         assert_eq!(
-            session_state(
-                duet,
-                &[
-                    page("https://claude.ai/login", "Login"),
-                    page("https://claude.ai/duet", "Just a moment..."),
-                ]
-            )
-            .unwrap_err()
-            .code(),
+            code(&[
+                page("https://claude.ai/login", "Login"),
+                page("https://claude.ai/duet", "Just a moment..."),
+            ]),
             "browser_human_check_required"
         );
         for pages in [
@@ -234,17 +290,82 @@ mod tests {
             vec![page("about:blank", "")],
             vec![page("https://example.org/duet", "x")],
             vec![page("http://claude.ai/duet", "x")],
+            vec![page("https://claude.ai/duetx", "x")],
             vec![ProbePage {
                 kind: "worker".into(),
                 url: "https://claude.ai/duet".into(),
                 title: String::new(),
             }],
         ] {
+            assert_eq!(code(&pages), "browser_page_not_ready");
+        }
+    }
+
+    #[test]
+    fn a_provider_page_outside_the_duet_route_is_not_a_session() {
+        for url in [
+            "https://claude.ai/chat/0e1f2a3b",
+            "https://claude.ai/new",
+            "https://claude.ai/settings/profile",
+            "https://claude.ai/",
+        ] {
             assert_eq!(
-                session_state(duet, &pages).unwrap_err().code(),
-                "browser_page_not_ready"
+                code(&[page(url, "Claude")]),
+                "browser_page_not_ready",
+                "{url}"
             );
         }
+        assert!(session_state(
+            Provider::Musemation,
+            &[page("https://muse.ai/thread/new", "")]
+        )
+        .is_ok());
+        assert!(session_state(Provider::Musemation, &[page("https://muse.ai/duet", "")]).is_err());
+    }
+
+    #[test]
+    fn challenges_are_found_without_the_english_title() {
+        for url in [
+            "https://claude.ai/duet?__cf_chl_rt_tk=abc",
+            "https://claude.ai/duet?__cf_chl_f_tk=abc",
+            "https://claude.ai/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1",
+        ] {
+            assert_eq!(
+                code(&[page(url, "Um momento\u{2026}")]),
+                "browser_human_check_required",
+                "{url}"
+            );
+        }
+        assert_eq!(
+            code(&[page(
+                "https://claude.ai/duet",
+                "Attention Required! | Cloudflare"
+            )]),
+            "browser_human_check_required"
+        );
+    }
+
+    #[test]
+    fn browser_error_pages_are_reported_as_a_failed_navigation() {
+        assert_eq!(
+            code(&[page("chrome-error://chromewebdata/", "claude.ai")]),
+            "browser_navigation_failed"
+        );
+        assert_eq!(
+            code(&[
+                page("chrome-error://chromewebdata/", ""),
+                page("https://claude.ai/login", "Login"),
+            ]),
+            "login_required"
+        );
+        assert!(session_state(
+            Provider::Duetomation,
+            &[
+                page("chrome-error://chromewebdata/", ""),
+                page("https://claude.ai/duet", "Duet"),
+            ]
+        )
+        .is_ok());
     }
 
     #[test]

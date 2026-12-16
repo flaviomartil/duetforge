@@ -463,8 +463,10 @@ impl BrowserBridge {
             Err(e) => {
                 // _py_ _start_locked failure closes the bridge.
                 let mut inner = self.inner.lock().unwrap();
-                inner.closed = true;
-                inner.layout = None;
+                if !matches!(e, BrowserError::WindowRequired) {
+                    inner.closed = true;
+                    inner.layout = None;
+                }
                 inner.driver = None;
                 Err(e)
             }

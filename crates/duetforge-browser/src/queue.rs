@@ -168,6 +168,7 @@ pub struct BrowserRunner {
     /// health check prepares the profile. `None` = not yet bound.
     profile_identity: Mutex<Option<String>>,
     receiver: Mutex<mpsc::Receiver<Op>>,
+    held: Mutex<Option<Op>>,
     state: Mutex<RunnerState>,
     reply_seen_at: Mutex<Option<i64>>,
     stop: AtomicBool,
@@ -195,6 +196,7 @@ impl BrowserRunner {
             profile_path,
             profile_identity: Mutex::new(profile_identity),
             receiver: Mutex::new(receiver),
+            held: Mutex::new(None),
             state: Mutex::new(state),
             reply_seen_at: Mutex::new(None),
             stop: AtomicBool::new(false),
@@ -260,14 +262,22 @@ impl BrowserRunner {
         if !status.ready || self.stop.load(Ordering::SeqCst) {
             return Ok(false);
         }
+        let asks_blocked =
+            self.provider == Provider::Duetomation && self.bridge.channel().is_none();
         let op = {
-            let mut rx = self.receiver.lock().await;
-            rx.try_recv()
-        };
-        let op = match op {
-            Ok(op) => op,
-            Err(mpsc::error::TryRecvError::Empty) => return Ok(false),
-            Err(mpsc::error::TryRecvError::Disconnected) => return Ok(false),
+            let mut held = self.held.lock().await;
+            let next = match held.take() {
+                Some(op) => Some(op),
+                None => self.receiver.lock().await.try_recv().ok(),
+            };
+            match next {
+                Some(op @ Op::Ask { .. }) if asks_blocked => {
+                    *held = Some(op);
+                    return Ok(false);
+                }
+                Some(op) => op,
+                None => return Ok(false),
+            }
         };
         match op {
             Op::Ask {

@@ -106,6 +106,8 @@ pub enum BrowserError {
     PageChanged,
     #[error("browser_page_not_ready")]
     PageNotReady,
+    #[error("browser_window_required: open a browser window on the attached host, then retry")]
+    WindowRequired,
     #[error("browser_human_check_required")]
     HumanCheckRequired,
     #[error("login_required")]
@@ -220,6 +222,7 @@ impl BrowserError {
             "browser_busy" => Busy,
             "browser_page_changed" => PageChanged,
             "browser_page_not_ready" => PageNotReady,
+            "browser_window_required" => WindowRequired,
             "browser_human_check_required" => HumanCheckRequired,
             "login_required" => LoginRequired,
             "quota_exhausted" => QuotaExhausted,

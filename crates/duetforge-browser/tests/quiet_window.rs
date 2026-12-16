@@ -2,12 +2,16 @@
 //! records every method the driver sends and every HTTP path it requests,
 //! so any call that could raise, activate, move or open a window fails here.
 
+mod common;
+
+use common::{devtools_reply, List, Scratch};
 use duetforge_browser::cdp_driver::CdpDriver;
 use duetforge_browser::driver::{BrowserDriver, DriverConfig, Provider};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tungstenite::{accept, Message};
 
 const RAISING_METHODS: &[&str] = &[
@@ -26,9 +30,18 @@ struct Wire {
     http: Vec<String>,
 }
 
+struct Opts {
+    list: List,
+    cdp_hides_pages: bool,
+}
+
+type Pages = Arc<Mutex<Vec<(String, String)>>>;
+
 struct FakeChrome {
     port: u16,
     wire: Arc<Mutex<Wire>>,
+    pages: Pages,
+    dir: Scratch,
 }
 
 struct Target {
@@ -40,6 +53,7 @@ struct Script {
     targets: Vec<Target>,
     created: usize,
     loaders: usize,
+    messages: usize,
 }
 
 fn target_info(t: &Target) -> Value {
@@ -82,25 +96,34 @@ fn lifecycle(t: &Target, loader: &str, session: &str, names: &[&str]) -> Vec<Val
         .collect()
 }
 
-fn evaluate(expression: &str, url: &str) -> Value {
-    let value = if expression.contains("const grab") {
-        json!({"url": url, "title": "", "headings": [], "inputs": [], "buttons": [], "links": [], "keyed": []})
-    } else if expression.contains("readyState") || expression.contains("some(el =>") {
-        json!(true)
-    } else if expression.contains("data-channel-id") {
-        json!([{"id": "chan_abcdefgh", "name": "bott", "href": "/duet/chan_abcdefgh"}])
-    } else {
-        json!([])
-    };
-    let kind = if value.is_boolean() {
-        "boolean"
-    } else {
-        "object"
-    };
-    json!({"result": {"type": kind, "value": value}})
-}
-
 impl Script {
+    fn evaluate(&mut self, expression: &str, url: &str) -> Value {
+        let value = if expression.contains("composerSel") {
+            self.messages += 1;
+            json!({"ok": true, "clicked": true})
+        } else if expression.contains("button.click()") {
+            json!(true)
+        } else if expression.starts_with("document.querySelectorAll(")
+            && expression.ends_with(".length")
+        {
+            json!(self.messages)
+        } else if expression.contains("const grab") {
+            json!({"url": url, "title": "", "headings": [], "inputs": [], "buttons": [], "links": [], "keyed": []})
+        } else if expression.contains("readyState") || expression.contains("some(el =>") {
+            json!(true)
+        } else if expression.contains("data-channel-id") {
+            json!([{"id": "chan_abcdefgh", "name": "bott", "href": "/duet/chan_abcdefgh"}])
+        } else {
+            json!([])
+        };
+        let kind = match &value {
+            Value::Bool(_) => "boolean",
+            Value::Number(_) => "number",
+            _ => "object",
+        };
+        json!({"result": {"type": kind, "value": value}})
+    }
+
     fn reply(&mut self, msg: &Value) -> Vec<Value> {
         let id = msg["id"].clone();
         let session = msg["sessionId"].as_str().map(str::to_string);
@@ -128,6 +151,9 @@ impl Script {
                 }
                 out
             }
+            "Target.getTargets" => vec![ok(json!({
+                "targetInfos": self.targets.iter().map(target_info).collect::<Vec<_>>()
+            }))],
             "Target.attachToTarget" => {
                 let tid = params["targetId"].as_str().unwrap_or("").to_string();
                 let sid = format!("S-{tid}");
@@ -225,10 +251,8 @@ impl Script {
                 let url = target_of(self, &session)
                     .map(|i| self.targets[i].url.clone())
                     .unwrap_or_default();
-                vec![ok(evaluate(
-                    params["expression"].as_str().unwrap_or(""),
-                    &url,
-                ))]
+                let expression = params["expression"].as_str().unwrap_or("");
+                vec![ok(self.evaluate(expression, &url))]
             }
             "Page.captureScreenshot" => vec![ok(json!({"data": "cG5nIGJ5dGVz"}))],
             _ => vec![ok(json!({}))],
@@ -245,6 +269,7 @@ fn serve_websocket(stream: TcpStream, wire: Arc<Mutex<Wire>>, pages: Vec<(String
             .collect(),
         created: 0,
         loaders: 0,
+        messages: 0,
     };
     while let Ok(message) = ws.read() {
         let Message::Text(text) = message else {
@@ -265,7 +290,26 @@ fn serve_websocket(stream: TcpStream, wire: Arc<Mutex<Wire>>, pages: Vec<(String
     }
 }
 
-fn serve_http(mut stream: TcpStream, wire: &Mutex<Wire>, port: u16, pages: &[(String, String)]) {
+fn is_websocket(stream: &TcpStream) -> bool {
+    let mut buf = [0u8; 4096];
+    for _ in 0..500 {
+        let n = stream.peek(&mut buf).unwrap_or(0);
+        let head = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+        if head.contains("\r\n\r\n") {
+            return head.contains("upgrade: websocket");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    false
+}
+
+fn serve_http(
+    mut stream: TcpStream,
+    wire: &Mutex<Wire>,
+    port: u16,
+    pages: &[(String, String)],
+    list: List,
+) {
     let mut head = Vec::new();
     let mut byte = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") {
@@ -283,74 +327,88 @@ fn serve_http(mut stream: TcpStream, wire: &Mutex<Wire>, port: u16, pages: &[(St
     if !first.ends_with("HTTP/1.1") {
         return;
     }
-    let body = match first.split_whitespace().nth(1) {
-        Some("/json/version") => json!({
-            "Browser": "Chrome/159.0.0.0",
-            "Protocol-Version": "1.3",
-            "User-Agent": "Mozilla/5.0",
-            "V8-Version": "15.9",
-            "WebKit-Version": "537.36",
-            "webSocketDebuggerUrl": format!("ws://127.0.0.1:{port}/devtools/browser/fake"),
-        }),
-        Some("/json/list") => Value::Array(
-            pages
-                .iter()
-                .map(|(id, url)| json!({"id": id, "type": "page", "url": url, "title": "Duet"}))
-                .collect(),
-        ),
-        _ => json!({}),
-    }
+    let version = json!({
+        "Browser": "Chrome/159.0.0.0",
+        "Protocol-Version": "1.3",
+        "User-Agent": "Mozilla/5.0",
+        "V8-Version": "15.9",
+        "WebKit-Version": "537.36",
+        "webSocketDebuggerUrl": format!("ws://127.0.0.1:{port}/devtools/browser/fake"),
+    })
     .to_string();
-    let reply = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type:application/json; charset=UTF-8\r\nContent-Length:{}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
-    let _ = stream.write_all(reply.as_bytes());
+    let listing = Value::Array(
+        pages
+            .iter()
+            .map(|(id, url)| json!({"id": id, "type": "page", "url": url, "title": "Duet"}))
+            .collect(),
+    )
+    .to_string();
+    let path = first.split_whitespace().nth(1).unwrap_or("");
+    if let Some(reply) = devtools_reply(path, list, &version, &listing) {
+        let _ = stream.write_all(reply.as_bytes());
+    }
 }
 
 impl FakeChrome {
     fn spawn(pages: Vec<(&str, &str)>) -> Self {
-        let pages: Vec<(String, String)> = pages
-            .into_iter()
-            .map(|(id, url)| (id.to_string(), url.to_string()))
-            .collect();
+        Self::spawn_with(
+            pages,
+            Opts {
+                list: List::Normal,
+                cdp_hides_pages: false,
+            },
+        )
+    }
+
+    fn spawn_with(pages: Vec<(&str, &str)>, opts: Opts) -> Self {
+        let pages: Pages = Arc::new(Mutex::new(
+            pages
+                .into_iter()
+                .map(|(id, url)| (id.to_string(), url.to_string()))
+                .collect(),
+        ));
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let wire = Arc::new(Mutex::new(Wire::default()));
-        let shared = wire.clone();
+        let (shared, shared_pages) = (wire.clone(), pages.clone());
+        let (list, hides) = (opts.list, opts.cdp_hides_pages);
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let mut peek = [0u8; 64];
-                let n = stream.peek(&mut peek).unwrap_or(0);
-                let is_socket = String::from_utf8_lossy(&peek[..n]).contains("/devtools/");
-                let (wire, pages) = (shared.clone(), pages.clone());
+                let (wire, pages) = (shared.clone(), shared_pages.lock().unwrap().clone());
                 std::thread::spawn(move || {
-                    if is_socket {
-                        serve_websocket(stream, wire, pages)
+                    if is_websocket(&stream) {
+                        let visible = if hides { Vec::new() } else { pages };
+                        serve_websocket(stream, wire, visible)
                     } else {
-                        serve_http(stream, &wire, port, &pages)
+                        serve_http(stream, &wire, port, &pages, list)
                     }
                 });
             }
         });
-        FakeChrome { port, wire }
+        FakeChrome {
+            port,
+            wire,
+            pages,
+            dir: Scratch::new("quiet-window"),
+        }
+    }
+
+    fn set_pages(&self, pages: Vec<(&str, &str)>) {
+        *self.pages.lock().unwrap() = pages
+            .into_iter()
+            .map(|(id, url)| (id.to_string(), url.to_string()))
+            .collect();
     }
 
     fn driver(&self, channel: Option<&str>) -> CdpDriver {
-        let base = std::env::temp_dir().join(format!(
-            "duetforge-quiet-window-{}-{}",
-            std::process::id(),
-            self.port
-        ));
-        std::fs::create_dir_all(&base).unwrap();
         let mut cfg = DriverConfig::new(
             Provider::Duetomation,
-            base.join("profile"),
-            base.join("receipts"),
+            self.dir.path().join("profile"),
+            self.dir.path().join("receipts"),
         );
         cfg.attach = Some(format!("http://127.0.0.1:{}", self.port));
         cfg.channel = channel.map(str::to_string);
-        cfg.timeout = std::time::Duration::from_secs(5);
+        cfg.timeout = Duration::from_secs(5);
         CdpDriver::new(cfg)
     }
 
@@ -415,6 +473,8 @@ async fn tool_flow_never_raises_or_opens_a_window() {
     assert!(dump.url.contains("claude.ai"));
     let shot = driver.screenshot(false).await.unwrap();
     assert_eq!(shot, b"png bytes");
+    let sent = driver.send_message("hello", None).await.unwrap();
+    assert!(sent.sent, "{sent:?}");
     driver.close().await.unwrap();
 
     let methods = chrome.methods();
@@ -435,5 +495,91 @@ async fn tool_flow_never_raises_or_opens_a_window() {
             .any(|(m, p)| m == "Emulation.setFocusEmulationEnabled" && p["enabled"] == json!(true)),
         "page focus must be emulated, not real: {names:?}"
     );
+    assert_quiet(&chrome);
+}
+
+const DUET: &str = "https://claude.ai/duet/chan_abcdefgh";
+
+fn assert_never_attached(chrome: &FakeChrome) {
+    let names: Vec<String> = chrome.methods().into_iter().map(|(m, _)| m).collect();
+    assert!(
+        names.is_empty(),
+        "CDP traffic after a refused start: {names:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_probe_timeout_never_opens_a_tab() {
+    let chrome = FakeChrome::spawn_with(
+        vec![("OWNER", DUET)],
+        Opts {
+            list: List::Hangs,
+            cdp_hides_pages: false,
+        },
+    );
+    let err = chrome.driver(None).start().await.unwrap_err();
+    assert_eq!(err.code(), "browser_protocol_timeout");
+    assert_never_attached(&chrome);
+}
+
+#[tokio::test]
+async fn unusable_probe_replies_never_open_a_tab() {
+    for list in [List::NotFound, List::Chunked, List::Oversize] {
+        let chrome = FakeChrome::spawn_with(
+            vec![("OWNER", DUET)],
+            Opts {
+                list,
+                cdp_hides_pages: false,
+            },
+        );
+        let driver = chrome.driver(None);
+        let err = driver.start().await.unwrap_err();
+        assert_eq!(err.code(), "browser_driver_invalid_response");
+        let err = driver.list_channels().await.unwrap_err();
+        assert_eq!(err.code(), "browser_driver_invalid_response");
+        assert_never_attached(&chrome);
+    }
+}
+
+#[tokio::test]
+async fn the_cdp_target_list_must_show_a_page_before_a_tab_is_created() {
+    let chrome = FakeChrome::spawn_with(
+        vec![("OWNER", DUET)],
+        Opts {
+            list: List::Normal,
+            cdp_hides_pages: true,
+        },
+    );
+    let err = chrome.driver(None).start().await.unwrap_err();
+    assert_eq!(err.code(), "browser_window_required");
+    let names: Vec<String> = chrome.methods().into_iter().map(|(m, _)| m).collect();
+    assert!(
+        names.contains(&"Target.getTargets".to_string()),
+        "{names:?}"
+    );
+    assert!(
+        !names.contains(&"Target.createTarget".to_string()),
+        "{names:?}"
+    );
+    assert_quiet(&chrome);
+}
+
+#[tokio::test]
+async fn a_missing_window_is_actionable_and_clears_once_one_is_open() {
+    let chrome = FakeChrome::spawn(vec![]);
+    let driver = chrome.driver(None);
+
+    let err = driver.start().await.unwrap_err();
+    assert_eq!(err.code(), "browser_window_required");
+    assert!(err.to_string().contains("open a browser window"), "{err}");
+    let err = driver.list_channels().await.unwrap_err();
+    assert_eq!(err.code(), "browser_window_required");
+    assert_eq!(driver.status().await.code, "browser_window_required");
+    assert_never_attached(&chrome);
+
+    chrome.set_pages(vec![("OWNER", DUET)]);
+    assert!(driver.status().await.ready);
+    assert_eq!(driver.list_channels().await.unwrap().len(), 1);
+    driver.close().await.unwrap();
     assert_quiet(&chrome);
 }

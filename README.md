@@ -166,7 +166,23 @@ duetforge login
 duetforge mcp
 ```
 
-In attach mode DuetForge opens one background tab in an existing window of that browser, never injects `session.json` cookies into it, and leaves the browser running on shutdown. It never activates, raises or moves the window, and refuses to open a tab when a headed browser has no window. Status reads the endpoint over plain HTTP (`/json/version` and `/json/list`) before any session is attached, so it reports `ready`, `login_required`, `browser_human_check_required`, `browser_page_not_ready` or `browser_driver_unavailable` without touching the browser. The variable applies to `serve`, `login` and `mcp` alike. Keep the debugging port on loopback: anyone who can reach it controls the browser.
+In attach mode DuetForge opens one background tab, never injects `session.json` cookies into the browser, and leaves it running on shutdown. No focus-raising CDP method is sent (`Page.bringToFront`, `Target.activateTarget`, `Browser.setWindowBounds` or `Input.*`); the page only believes it has focus through `Emulation.setFocusEmulationEnabled`. No tab is created in a headed browser that has no page: the call fails with `browser_window_required` until someone opens a window on the attached host, and succeeds on the next call. This holds for `login` too. The tab itself is created with `background: true` and `newWindow: false`, and a browser that ignores those flags can still raise the window. The variable applies to `serve`, `login` and `mcp` alike. Keep the debugging port on loopback: anyone who can reach it controls the browser.
+
+Before a session is attached, status reads the endpoint over plain HTTP (`/json/version` and `/json/list`) and marks the answer `"source": "endpoint_probe"`. That answer is a heuristic: `ready` means a page on the provider's session route (`/duet`, or `/thread` for Muse) is open and shows no login, challenge or browser error page. It does not prove the page has rendered, the account is the expected one or the quota is free. Challenges are recognised by the Cloudflare URL markers and its English titles, so a localized interstitial without those markers goes unnoticed. Once the driver has read the session, status carries `"source": "driver"`. With no bound channel, `ready` means the session is usable for read and navigation tools, and a queued ask waits until a channel is bound. The probe can report these codes:
+
+| Code | Meaning |
+| --- | --- |
+| `ready` | A session page is open and nothing blocks it. |
+| `login_required` | The only provider page is on the login route. |
+| `browser_human_check_required` | A challenge page is showing. |
+| `browser_page_not_ready` | No provider page on a session route. |
+| `browser_navigation_failed` | A browser error page is the only evidence. |
+| `browser_window_required` | A headed browser has no window. |
+| `browser_driver_unavailable` | Nothing accepts connections on the endpoint. |
+| `browser_protocol_timeout` | The endpoint accepted the connection and did not answer in time. |
+| `browser_driver_invalid_response` | The answer is not a usable DevTools reply. |
+| `browser_url_refused` | The endpoint URL carries credentials. |
+| `browser_starting` | The driver is bound to a channel and has not started yet. |
 
 ### CLI (`chat`, `submit`, `status`, …)
 

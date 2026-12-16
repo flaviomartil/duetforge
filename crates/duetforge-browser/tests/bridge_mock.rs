@@ -3,6 +3,9 @@
 //! browser_driver.mjs ask-loop outcomes (completed / uncertain after
 //! click / login_required / draft / replay).
 
+mod common;
+
+use common::Scratch;
 use duetforge_browser::bridge::{factory_from, BridgeConfig, BrowserBridge, MAX_ENVELOPE};
 use duetforge_browser::driver::{BrowserDriver, DriverConfig, Provider};
 use duetforge_browser::error::Outcome;
@@ -297,4 +300,51 @@ async fn invalid_bridge_config_rejected() {
         Err(e) => assert_eq!(e.code(), "browser_url_refused"),
         Ok(_) => panic!("expected browser_url_refused"),
     }
+}
+
+fn window_bridge(failures: &[&str]) -> (Scratch, Arc<BrowserBridge>) {
+    let dir = Scratch::new("bridge-window");
+    let state = MockState {
+        start_failures: failures.iter().map(|c| c.to_string()).collect(),
+        ..Default::default()
+    };
+    let mock = Arc::new(MockDriver::with_state(mock_cfg(dir.path()), state));
+    let bridge = bridge_with(dir.path(), mock);
+    (dir, bridge)
+}
+
+#[tokio::test]
+async fn a_missing_window_does_not_close_the_bridge() {
+    let (_dir, bridge) = window_bridge(&["browser_window_required"]);
+
+    let st = bridge.status().await;
+    assert!(!st.ready);
+    assert_eq!(st.code, "browser_window_required");
+    assert!(
+        !st.restart_required,
+        "nothing to restart, a window is needed"
+    );
+    assert!(!bridge.is_closed());
+
+    let st = bridge.status().await;
+    assert!(st.ready, "{st:?}");
+}
+
+#[tokio::test]
+async fn tools_work_again_once_a_window_exists() {
+    let (_dir, bridge) = window_bridge(&["browser_window_required"]);
+
+    let err = bridge.list_channels().await.unwrap_err();
+    assert_eq!(err.code(), "browser_window_required");
+    assert_eq!(bridge.list_channels().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn any_other_start_failure_still_closes_the_bridge() {
+    let (_dir, bridge) = window_bridge(&["browser_page_not_ready"]);
+
+    let st = bridge.status().await;
+    assert_eq!(st.code, "browser_page_not_ready");
+    assert!(bridge.is_closed());
+    assert_eq!(bridge.status().await.code, "browser_closed");
 }

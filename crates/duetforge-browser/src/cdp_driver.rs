@@ -25,6 +25,7 @@ use crate::session::{Cookie, SessionStore, StorageState};
 use chromiumoxide::cdp::browser_protocol::emulation::SetFocusEmulationEnabledParams;
 use chromiumoxide::cdp::browser_protocol::network::{CookieParam, CookieSameSite, TimeSinceEpoch};
 use chromiumoxide::cdp::browser_protocol::page::{CaptureScreenshotParams, GetLayoutMetricsParams};
+use chromiumoxide::cdp::browser_protocol::target::GetTargetsParams;
 use chromiumoxide::cdp::js_protocol::runtime::EvaluateParams;
 use chromiumoxide::{Browser, BrowserConfig, Page};
 use futures::StreamExt;
@@ -147,11 +148,15 @@ impl CdpDriver {
         }
         let endpoint = self.cfg.attach.as_deref()?;
         let provider = self.cfg.provider;
-        let mk = |code: &str, ready: bool| Status::details(provider, code, ready, dead);
+        let mk =
+            |code: &str, ready: bool| Status::details(provider, code, ready, dead).from_probe();
         let found = match probe::fetch(endpoint, PROBE_TIMEOUT).await? {
             Ok(found) => found,
             Err(e) => return Some(mk(&e.code(), false)),
         };
+        if !probe::may_open_tab(&found) {
+            return Some(mk(&BrowserError::WindowRequired.code(), false));
+        }
         if let Err(e) = probe::session_state(provider, &found.pages) {
             return Some(mk(&e.code(), false));
         }
@@ -187,6 +192,33 @@ impl CdpDriver {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         None
+    }
+
+    async fn require_window(browser: &Browser) -> Result<()> {
+        let targets =
+            tokio::time::timeout(PROBE_TIMEOUT, browser.execute(GetTargetsParams::default()))
+                .await
+                .map_err(|_| BrowserError::ProtocolTimeout)?
+                .map_err(|e| cdp_err(&e.to_string()))?;
+        if targets
+            .result
+            .target_infos
+            .iter()
+            .any(|t| t.r#type == "page")
+        {
+            return Ok(());
+        }
+        let headless = browser
+            .version()
+            .await
+            .map(|v| v.product.starts_with("HeadlessChrome"))
+            .unwrap_or(false);
+        if headless {
+            Ok(())
+        } else {
+            tracing::warn!("attached browser has no page target; not creating one");
+            Err(BrowserError::WindowRequired)
+        }
     }
 
     async fn eval_value(&self, expression: String) -> Result<Value> {
@@ -400,10 +432,16 @@ impl BrowserDriver for CdpDriver {
         }
         let (browser, mut handler, frontmost) = match &self.cfg.attach {
             Some(url) => {
-                let listing = probe::fetch(url, PROBE_TIMEOUT).await.and_then(|r| r.ok());
-                if listing.as_ref().is_some_and(|l| !probe::may_open_tab(l)) {
-                    tracing::warn!("attached browser has no open window; not creating one");
-                    return Err(BrowserError::PageNotReady);
+                match probe::fetch(url, PROBE_TIMEOUT).await {
+                    Some(Err(e)) => {
+                        tracing::warn!(code = %e.code(), "attached browser probe failed; not opening a tab");
+                        return Err(e);
+                    }
+                    Some(Ok(listing)) if !probe::may_open_tab(&listing) => {
+                        tracing::warn!("attached browser has no open window; not creating one");
+                        return Err(BrowserError::WindowRequired);
+                    }
+                    _ => {}
                 }
                 let (b, h) = Browser::connect(url.as_str()).await.map_err(|e| {
                     tracing::warn!(error = %e, "browser attach failed");
@@ -416,6 +454,12 @@ impl BrowserDriver for CdpDriver {
             None => self.launch().await?,
         };
         let handler_task = tokio::spawn(async move { while handler.next().await.is_some() {} });
+        if self.cfg.attach.is_some() {
+            if let Err(e) = Self::require_window(&browser).await {
+                handler_task.abort();
+                return Err(e);
+            }
+        }
         if let (Some(file), None) = (&self.cfg.session_file, &self.cfg.attach) {
             if let Some(state) = SessionStore::new(file.clone()).read() {
                 if !state.cookies.is_empty() {
