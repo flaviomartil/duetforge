@@ -21,7 +21,9 @@ use crate::receipts::Receipts;
 use crate::selectors::routes;
 use crate::selectors::selectors as sel;
 use crate::session::{Cookie, SessionStore, StorageState};
+use chromiumoxide::cdp::browser_protocol::emulation::SetFocusEmulationEnabledParams;
 use chromiumoxide::cdp::browser_protocol::network::{CookieParam, CookieSameSite, TimeSinceEpoch};
+use chromiumoxide::cdp::browser_protocol::page::{CaptureScreenshotParams, GetLayoutMetricsParams};
 use chromiumoxide::cdp::js_protocol::runtime::EvaluateParams;
 use chromiumoxide::{Browser, BrowserConfig, Page};
 use futures::StreamExt;
@@ -69,7 +71,22 @@ impl CdpDriver {
         }
     }
 
-    async fn launch(&self) -> Result<(Browser, chromiumoxide::Handler)> {
+    /// Launch Chromium, returning the browser handle, the connection
+    /// handler task input, and (headed macOS only) the bundle id of the
+    /// frontmost app at launch time, so `start()` can hand focus back.
+    async fn launch(&self) -> Result<(Browser, chromiumoxide::Handler, Option<String>)> {
+        // Remember who had focus before a headed macOS launch: a GUI
+        // Chromium activates itself at startup, and `start()` restores
+        // this app once the page is up. Best-effort by design — a failed
+        // query just means no restore happens.
+        #[cfg(target_os = "macos")]
+        let frontmost = if self.cfg.headless {
+            None
+        } else {
+            crate::focus::frontmost_bundle_id().await
+        };
+        #[cfg(not(target_os = "macos"))]
+        let frontmost = None;
         let mut builder = BrowserConfig::builder()
             .user_data_dir(self.cfg.profile_dir.clone())
             .window_size(1440, 900)
@@ -111,10 +128,11 @@ impl CdpDriver {
             builder = builder.chrome_executable(chromium.clone());
         }
         let config = builder.build().map_err(|_| BrowserError::ChromiumMissing)?;
-        Browser::launch(config).await.map_err(|e| {
+        let (browser, handler) = Browser::launch(config).await.map_err(|e| {
             tracing::warn!(error = %e, "chromium launch failed");
             BrowserError::DriverUnavailable
-        })
+        })?;
+        Ok((browser, handler, frontmost))
     }
 
     fn set_code(&self, code: &str) {
@@ -128,6 +146,23 @@ impl CdpDriver {
             .page
             .clone()
             .ok_or(BrowserError::Disconnected)
+    }
+
+    /// First page target the handler already knows about. The handler
+    /// auto-attaches (`Target.attachToTarget`, no activation side
+    /// effect) every discovered page target, but that handshake is
+    /// async right after connect/launch, so poll briefly before giving
+    /// up and letting the caller create one.
+    async fn existing_page(browser: &Browser) -> Option<Page> {
+        for _ in 0..40 {
+            if let Ok(mut pages) = browser.pages().await {
+                if let Some(page) = pages.drain(..).next() {
+                    return Some(page);
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        None
     }
 
     async fn eval_value(&self, expression: String) -> Result<Value> {
@@ -339,11 +374,16 @@ impl BrowserDriver for CdpDriver {
         if self.closed.load(Ordering::SeqCst) {
             return Err(BrowserError::Closed);
         }
-        let (browser, mut handler) = match &self.cfg.attach {
-            Some(url) => Browser::connect(url.as_str()).await.map_err(|e| {
-                tracing::warn!(error = %e, "browser attach failed");
-                BrowserError::DriverUnavailable
-            })?,
+        let (browser, mut handler, frontmost) = match &self.cfg.attach {
+            Some(url) => {
+                let (b, h) = Browser::connect(url.as_str()).await.map_err(|e| {
+                    tracing::warn!(error = %e, "browser attach failed");
+                    BrowserError::DriverUnavailable
+                })?;
+                // Attached to a browser we do not own: creating nothing,
+                // so there is no launch focus to restore either.
+                (b, h, None)
+            }
             None => self.launch().await?,
         };
         let handler_task = tokio::spawn(async move { while handler.next().await.is_some() {} });
@@ -357,19 +397,52 @@ impl BrowserDriver for CdpDriver {
                 }
             }
         }
-        let page = browser
-            .new_page("about:blank")
-            .await
-            .map_err(|e| cdp_err(&e.to_string()))?;
+        let page = if self.cfg.attach.is_some() {
+            // Attached to a user's browser: never hijack an existing tab
+            // (start() navigates the page it picks, which would yank the
+            // user's tab away) — open a dedicated background tab instead.
+            browser
+                .new_page(crate::focus::new_target_params("about:blank"))
+                .await
+                .map_err(|e| cdp_err(&e.to_string()))?
+        } else {
+            // Reuse the tab Chromium already opened at startup instead of
+            // Target.createTarget-ing a new one on every (re)start: each
+            // extra target activates the window on macOS and piles up
+            // tabs in the persistent profile.
+            match Self::existing_page(&browser).await {
+                Some(page) => page,
+                None => browser
+                    .new_page(crate::focus::new_target_params("about:blank"))
+                    .await
+                    .map_err(|e| cdp_err(&e.to_string()))?,
+            }
+        };
 
         {
             let mut inner = self.inner.lock().unwrap();
             inner.browser = Some(browser);
-            inner.page = Some(page);
+            inner.page = Some(page.clone());
             inner.handler_task = Some(handler_task);
         }
 
+        // Fake page focus inside the renderer (:focus styles,
+        // document.hasFocus, the DOM focus() calls in page_js) while the
+        // OS window stays in the background — unlike Target.activateTarget
+        // this never touches window activation.
+        if let Err(e) = page
+            .execute(SetFocusEmulationEnabledParams::new(true))
+            .await
+        {
+            tracing::debug!(error = %e, "focus emulation unavailable; continuing without it");
+        }
+
         self.goto_url(&self.cfg.url.clone()).await?;
+        // A headed macOS launch stole focus to raise Chromium; hand it
+        // back to the pre-launch front app — but only if the front app
+        // actually changed, and never for headless/attach. See focus.rs
+        // for why interactive login() does not re-activate the window.
+        crate::focus::restore_frontmost(self.cfg.headless, frontmost).await;
         self.set_code("browser_page_not_ready");
         Ok(())
     }
@@ -432,12 +505,50 @@ impl BrowserDriver for CdpDriver {
     }
 
     async fn screenshot(&self, full_page: bool) -> Result<Vec<u8>> {
-        use chromiumoxide::page::ScreenshotParams;
+        use chromiumoxide::cdp::browser_protocol::emulation::{
+            ClearDeviceMetricsOverrideParams, SetDeviceMetricsOverrideParams,
+        };
         let page = self.page_handle()?;
-        let params = ScreenshotParams::builder().full_page(full_page).build();
-        page.screenshot(params)
+        // Never use chromiumoxide's `Page::screenshot` here: it prepends
+        // `Target.activateTarget`, which makes the Chromium window key on
+        // macOS and steals focus on every screenshot (the MCP tool calls
+        // this path). Send `Page.captureScreenshot` directly on the
+        // session instead; focus emulation (set in start()) keeps the
+        // renderer producing a focused-page capture while backgrounded.
+        let mut cdp_params = CaptureScreenshotParams::default();
+        if full_page {
+            let metrics = page
+                .execute(GetLayoutMetricsParams::default())
+                .await
+                .map_err(|e| cdp_err(&e.to_string()))?
+                .result;
+            let (width, height) = (
+                metrics.css_content_size.width,
+                metrics.css_content_size.height,
+            );
+            cdp_params.clip = Some(
+                crate::focus::full_page_clip(width, height)
+                    .ok_or_else(|| BrowserError::Cdp("implausible layout metrics".to_string()))?,
+            );
+            page.execute(SetDeviceMetricsOverrideParams::new(
+                width as i64,
+                height as i64,
+                1.,
+                false,
+            ))
             .await
-            .map_err(|e| cdp_err(&e.to_string()))
+            .map_err(|e| cdp_err(&e.to_string()))?;
+        }
+        let res = page
+            .execute(cdp_params)
+            .await
+            .map_err(|e| cdp_err(&e.to_string()))?;
+        if full_page {
+            let _ = page.execute(ClearDeviceMetricsOverrideParams {}).await;
+        }
+        let data: &str = res.result.data.as_ref();
+        crate::focus::base64_decode(data)
+            .ok_or_else(|| BrowserError::Cdp("screenshot base64 decode failed".to_string()))
     }
 
     async fn dump_page(&self, url: Option<&str>) -> Result<PageDump> {
@@ -724,6 +835,12 @@ impl BrowserDriver for CdpDriver {
     async fn login(&self, wait: Duration) -> Result<LoginResult> {
         // Interactive headed login: the operator types their own password;
         // this process never sees it (browser login()).
+        //
+        // Focus: start() already handed focus back to the pre-launch app
+        // on macOS. Do NOT re-activate the Chromium window here — that
+        // would re-steal focus on every login. Headed login expects the
+        // operator to click the browser window once (it sits on the
+        // virtual monitor under `--display virtual`); see focus.rs.
         if self.inner.lock().unwrap().page.is_none() {
             self.start().await?;
         }
