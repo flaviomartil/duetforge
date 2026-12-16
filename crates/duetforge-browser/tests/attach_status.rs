@@ -213,3 +213,38 @@ async fn start_refuses_to_open_a_window_in_a_headed_browser_without_pages() {
     assert!(matches!(err, BrowserError::PageNotReady), "{err}");
     assert_read_only(&browser);
 }
+
+#[tokio::test]
+async fn reads_a_body_that_arrives_after_the_headers() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut head = Vec::new();
+            let mut byte = [0u8; 1];
+            while !head.ends_with(b"\r\n\r\n") {
+                if stream.read(&mut byte).unwrap_or(0) == 0 {
+                    return;
+                }
+                head.push(byte[0]);
+            }
+            let path = String::from_utf8_lossy(&head)
+                .split_whitespace()
+                .nth(1)
+                .unwrap_or("")
+                .to_string();
+            let body = if path == "/json/version" {
+                json!({"Browser": "Chrome/159.0.0.0"}).to_string()
+            } else {
+                json!([page("https://claude.ai/duet", "Duet")]).to_string()
+            };
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            let _ = stream.write_all(body.as_bytes());
+        }
+    });
+    let status = driver(&format!("http://127.0.0.1:{port}"), None)
+        .status()
+        .await;
+    assert!(status.ready, "{status:?}");
+}

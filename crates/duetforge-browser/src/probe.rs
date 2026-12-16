@@ -70,7 +70,7 @@ async fn get(host: &str, port: u16, path: &str) -> Result<Vec<u8>> {
             if head.contains("transfer-encoding:") || length.is_some_and(|n| n > MAX_BODY) {
                 return Err(BrowserError::InvalidResponse);
             }
-            if length.is_none_or(|n| raw.len() >= at + 4 + n) {
+            if length.is_some_and(|n| raw.len() >= at + 4 + n) {
                 break (at + 4, length);
             }
         }
