@@ -187,7 +187,7 @@ async fn a_provider_page_outside_the_duet_route_is_not_a_session() {
 }
 
 #[tokio::test]
-async fn reports_a_failed_navigation_for_a_browser_error_page() {
+async fn reports_a_failed_navigation_for_a_browser_error_page_of_the_provider() {
     let browser = FakeBrowser::spawn(
         "Chrome/159.0.0.0",
         json!([page("chrome-error://chromewebdata/", "claude.ai")]),
@@ -195,6 +195,20 @@ async fn reports_a_failed_navigation_for_a_browser_error_page() {
     let status = status_of(&browser).await;
     assert!(!status.ready);
     assert_eq!(status.code, "browser_navigation_failed");
+}
+
+#[tokio::test]
+async fn an_unrelated_browser_error_page_does_not_decide_the_code() {
+    let browser = FakeBrowser::spawn(
+        "Chrome/159.0.0.0",
+        json!([
+            page("chrome-error://chromewebdata/", "example.org"),
+            page("about:blank", ""),
+        ]),
+    );
+    let status = status_of(&browser).await;
+    assert!(!status.ready);
+    assert_eq!(status.code, "browser_page_not_ready");
 }
 
 #[tokio::test]
@@ -256,6 +270,21 @@ async fn refuses_an_endpoint_with_credentials_without_connecting() {
     assert_eq!(status.code, "browser_url_refused");
     let err = driver.start().await.unwrap_err();
     assert_eq!(err.code(), "browser_url_refused");
+    assert!(browser.requests().is_empty());
+}
+
+#[tokio::test]
+async fn refuses_credentials_on_any_scheme_before_attaching() {
+    let browser = FakeBrowser::spawn("Chrome/159.0.0.0", json!([page("about:blank", "")]));
+    let userinfo = ["name", "word"].join(":");
+    for scheme in ["https", "wss"] {
+        let endpoint = format!("{scheme}://{userinfo}@127.0.0.1:{}", browser.port);
+        let (driver, _dir) = driver(&endpoint, None);
+        assert_eq!(driver.status().await.code, "browser_url_refused");
+        let err = driver.start().await.unwrap_err();
+        assert_eq!(err.code(), "browser_url_refused", "{scheme}");
+        assert!(!err.to_string().contains("word"), "{err}");
+    }
     assert!(browser.requests().is_empty());
 }
 

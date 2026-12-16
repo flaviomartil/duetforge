@@ -53,6 +53,7 @@ pub struct CdpDriver {
     startup: tokio::sync::Mutex<()>,
     busy: AtomicBool,
     closed: AtomicBool,
+    window_warned: probe::Latch,
 }
 
 impl CdpDriver {
@@ -71,6 +72,15 @@ impl CdpDriver {
             }),
             busy: AtomicBool::new(false),
             closed: AtomicBool::new(false),
+            window_warned: probe::Latch::default(),
+        }
+    }
+
+    fn note_no_window(&self) {
+        if self.window_warned.first() {
+            tracing::warn!("attached browser has no window; not creating one");
+        } else {
+            tracing::debug!("attached browser still has no window");
         }
     }
 
@@ -148,8 +158,9 @@ impl CdpDriver {
         }
         let endpoint = self.cfg.attach.as_deref()?;
         let provider = self.cfg.provider;
-        let mk =
-            |code: &str, ready: bool| Status::details(provider, code, ready, dead).from_probe();
+        let mk = |code: &str, ready: bool| {
+            Status::details(provider, code, ready, dead).with_probe_source()
+        };
         let found = match probe::fetch(endpoint, PROBE_TIMEOUT).await? {
             Ok(found) => found,
             Err(e) => return Some(mk(&e.code(), false)),
@@ -216,7 +227,6 @@ impl CdpDriver {
         if headless {
             Ok(())
         } else {
-            tracing::warn!("attached browser has no page target; not creating one");
             Err(BrowserError::WindowRequired)
         }
     }
@@ -362,6 +372,16 @@ impl CdpDriver {
     }
 }
 
+fn attach_failure_kind(e: &chromiumoxide::error::CdpError) -> &'static str {
+    use chromiumoxide::error::CdpError;
+    match e {
+        CdpError::Ws(_) | CdpError::Io(_) => "connection",
+        CdpError::Timeout => "timeout",
+        CdpError::Serde(_) | CdpError::DecodeError(_) => "invalid_response",
+        _ => "other",
+    }
+}
+
 fn cdp_err(msg: &str) -> BrowserError {
     let low = msg.to_lowercase();
     if low.contains("closed") || low.contains("channel") || low.contains("disconnect") {
@@ -438,13 +458,13 @@ impl BrowserDriver for CdpDriver {
                         return Err(e);
                     }
                     Some(Ok(listing)) if !probe::may_open_tab(&listing) => {
-                        tracing::warn!("attached browser has no open window; not creating one");
+                        self.note_no_window();
                         return Err(BrowserError::WindowRequired);
                     }
                     _ => {}
                 }
                 let (b, h) = Browser::connect(url.as_str()).await.map_err(|e| {
-                    tracing::warn!(error = %e, "browser attach failed");
+                    tracing::warn!(kind = attach_failure_kind(&e), "browser attach failed");
                     BrowserError::DriverUnavailable
                 })?;
                 // Attached to a browser we do not own: creating nothing,
@@ -457,6 +477,9 @@ impl BrowserDriver for CdpDriver {
         if self.cfg.attach.is_some() {
             if let Err(e) = Self::require_window(&browser).await {
                 handler_task.abort();
+                if matches!(e, BrowserError::WindowRequired) {
+                    self.note_no_window();
+                }
                 return Err(e);
             }
         }
@@ -516,6 +539,7 @@ impl BrowserDriver for CdpDriver {
         // actually changed, and never for headless/attach. See focus.rs
         // for why interactive login() does not re-activate the window.
         crate::focus::restore_frontmost(self.cfg.headless, frontmost).await;
+        self.window_warned.reset();
         self.set_code("browser_page_not_ready");
         Ok(())
     }

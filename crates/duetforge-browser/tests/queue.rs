@@ -275,9 +275,8 @@ async fn not_ready_bridge_does_not_consume_ask() {
     assert_eq!(mock.call_count("compose"), 1);
 }
 
-#[tokio::test]
-async fn unbound_bridge_runs_reads_and_leaves_asks_queued() {
-    let dir = Scratch::new("queue-unbound");
+fn unbound(tag: &str) -> (Scratch, Arc<MockDriver>, Arc<RecordingSink>, BrowserQueue) {
+    let dir = Scratch::new(tag);
     let home = dir.path().to_path_buf();
     let mut cfg = DriverConfig::new(
         Provider::Duetomation,
@@ -297,20 +296,67 @@ async fn unbound_bridge_runs_reads_and_leaves_asks_queued() {
     let bridge = Arc::new(BrowserBridge::new(bcfg, factory_from(mock.clone())).unwrap());
     let sink = Arc::new(RecordingSink::default());
     let queue = BrowserQueue::new(bridge, sink.clone(), 100);
+    (dir, mock, sink, queue)
+}
+
+#[tokio::test]
+async fn unbound_ask_fails_before_dispatch_and_the_read_behind_it_runs() {
+    let (_dir, mock, sink, queue) = unbound("queue-unbound-order");
     let runner = queue.runner();
 
+    let ask = queue.submit_ask("job-1", "hello", 10.0).await.unwrap();
     let shot = queue.submit_screenshot(false).await.unwrap();
-    let mut ask = queue.submit_ask("job-1", "hello", 10.0).await.unwrap();
 
-    assert!(runner.once().await.unwrap(), "reads run without a channel");
+    assert!(runner.once().await.unwrap(), "the ask is answered at once");
+    let reply = ask.reply.await.unwrap();
+    assert_eq!(reply.outcome, Outcome::Failed);
+    assert_eq!(reply.code.as_deref(), Some("browser_channel_required"));
+    assert!(reply.output.is_none());
+
+    assert!(
+        runner.once().await.unwrap(),
+        "the read behind it still runs"
+    );
     assert!(shot.await.unwrap().is_ok());
-    for _ in 0..3 {
-        assert!(!runner.once().await.unwrap(), "an ask waits for a channel");
-    }
-    assert!(matches!(
-        ask.reply.try_recv(),
-        Err(tokio::sync::oneshot::error::TryRecvError::Empty)
-    ));
+
+    assert!(!runner.once().await.unwrap());
     assert_eq!(mock.call_count("send_click"), 0);
-    assert!(sink.finished.lock().unwrap().is_empty());
+    assert_eq!(
+        *sink.finished.lock().unwrap(),
+        vec![("job-1".to_string(), "failed".to_string(), None)]
+    );
+}
+
+#[tokio::test]
+async fn unbound_ask_does_not_leave_its_caller_or_the_queue_waiting() {
+    let (_dir, mock, sink, queue) = unbound("queue-unbound-loop");
+    queue.start().await;
+
+    let first = queue.submit_ask("job-a", "one", 10.0).await.unwrap();
+    let shot = queue.submit_screenshot(false).await.unwrap();
+    let second = queue.submit_ask("job-b", "two", 10.0).await.unwrap();
+    let dump = queue.submit_dump(None).await.unwrap();
+
+    let wait = Duration::from_secs(20);
+    for ask in [first, second] {
+        let reply = tokio::time::timeout(wait, ask.reply)
+            .await
+            .expect("ask caller left waiting")
+            .unwrap();
+        assert_eq!(reply.outcome, Outcome::Failed);
+        assert_eq!(reply.code.as_deref(), Some("browser_channel_required"));
+    }
+    assert!(tokio::time::timeout(wait, shot)
+        .await
+        .expect("read left waiting")
+        .unwrap()
+        .is_ok());
+    assert!(tokio::time::timeout(wait, dump)
+        .await
+        .expect("read left waiting")
+        .unwrap()
+        .is_ok());
+    assert_eq!(mock.call_count("send_click"), 0);
+    assert_eq!(sink.finished.lock().unwrap().len(), 2);
+    queue.close().await;
 }

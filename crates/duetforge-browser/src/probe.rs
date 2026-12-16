@@ -3,6 +3,7 @@
 use crate::driver::{href_parts, is_login_path, Provider};
 use crate::error::{BrowserError, Result};
 use serde::Deserialize;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -25,6 +26,19 @@ struct VersionDoc {
     browser: String,
 }
 
+#[derive(Debug, Default)]
+pub(crate) struct Latch(AtomicBool);
+
+impl Latch {
+    pub(crate) fn first(&self) -> bool {
+        !self.0.swap(true, Ordering::SeqCst)
+    }
+
+    pub(crate) fn reset(&self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct AttachProbe {
     pub(crate) browser: String,
@@ -33,15 +47,13 @@ pub(crate) struct AttachProbe {
 
 pub(crate) fn parse_endpoint(endpoint: &str) -> Result<Option<(String, u16)>> {
     let endpoint = endpoint.trim();
-    let Some(rest) = endpoint
-        .strip_prefix("http://")
-        .or_else(|| endpoint.strip_prefix("ws://"))
-    else {
-        return Ok(None);
-    };
+    let (scheme, rest) = endpoint.split_once("://").unwrap_or(("", endpoint));
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
     if authority.contains('@') {
         return Err(BrowserError::UrlRefused);
+    }
+    if !(scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("ws")) {
+        return Ok(None);
     }
     let Some((host, port)) = authority.rsplit_once(':') else {
         return Ok(None);
@@ -163,12 +175,17 @@ fn is_session_route(provider: Provider, path: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
+fn is_error_page_of(provider: Provider, page: &ProbePage) -> bool {
+    is_browser_error_page(&page.url) && page.title.to_lowercase().contains(provider.host())
+}
+
 pub(crate) fn session_state(provider: Provider, pages: &[ProbePage]) -> Result<()> {
     let mut login = false;
     let mut challenge = false;
+    let mut provider_page = false;
     let mut broken = false;
     for page in pages.iter().filter(|p| p.kind == "page") {
-        if is_browser_error_page(&page.url) {
+        if is_error_page_of(provider, page) {
             broken = true;
             continue;
         }
@@ -178,6 +195,7 @@ pub(crate) fn session_state(provider: Provider, pages: &[ProbePage]) -> Result<(
         if scheme != "https" || host != provider.host() {
             continue;
         }
+        provider_page = true;
         if is_challenge(&page.url, &path, &page.title) {
             challenge = true;
         } else if is_login_path(&path) {
@@ -190,7 +208,7 @@ pub(crate) fn session_state(provider: Provider, pages: &[ProbePage]) -> Result<(
         Err(BrowserError::HumanCheckRequired)
     } else if login {
         Err(BrowserError::LoginRequired)
-    } else if broken {
+    } else if broken && !provider_page {
         Err(BrowserError::NavigationFailed)
     } else {
         Err(BrowserError::PageNotReady)
@@ -255,6 +273,31 @@ mod tests {
                 "{endpoint}"
             );
         }
+    }
+
+    #[test]
+    fn credentials_are_refused_on_every_scheme() {
+        for (scheme, userinfo, rest) in [
+            ("https", "name:word", "127.0.0.1:9222"),
+            ("wss", "name:word", "127.0.0.1:9222/devtools/browser/x"),
+            ("ftp", "name", "127.0.0.1:9222"),
+            ("HTTP", "name:word", "127.0.0.1:9222"),
+        ] {
+            let endpoint = format!("{scheme}://{userinfo}@{rest}");
+            assert!(
+                matches!(parse_endpoint(&endpoint), Err(BrowserError::UrlRefused)),
+                "{scheme}"
+            );
+        }
+        let bare = ["name", "word"].join(":") + "@127.0.0.1:9222";
+        assert!(matches!(
+            parse_endpoint(&bare),
+            Err(BrowserError::UrlRefused)
+        ));
+        assert_eq!(
+            parse_endpoint("https://127.0.0.1:9222/path@x").unwrap(),
+            None
+        );
     }
 
     #[test]
@@ -346,14 +389,35 @@ mod tests {
     }
 
     #[test]
-    fn browser_error_pages_are_reported_as_a_failed_navigation() {
+    fn a_browser_error_page_for_the_provider_is_a_failed_navigation() {
         assert_eq!(
             code(&[page("chrome-error://chromewebdata/", "claude.ai")]),
             "browser_navigation_failed"
         );
         assert_eq!(
             code(&[
-                page("chrome-error://chromewebdata/", ""),
+                page("chrome-error://chromewebdata/", "claude.ai"),
+                page("chrome-error://chromewebdata/", "example.org"),
+            ]),
+            "browser_navigation_failed"
+        );
+    }
+
+    #[test]
+    fn a_browser_error_page_that_is_not_the_providers_decides_nothing() {
+        for pages in [
+            vec![page("chrome-error://chromewebdata/", "")],
+            vec![page("chrome-error://chromewebdata/", "example.org")],
+            vec![
+                page("chrome-error://chromewebdata/", "claude.ai"),
+                page("https://claude.ai/chat/0e1f2a3b", "Claude"),
+            ],
+        ] {
+            assert_eq!(code(&pages), "browser_page_not_ready");
+        }
+        assert_eq!(
+            code(&[
+                page("chrome-error://chromewebdata/", "claude.ai"),
                 page("https://claude.ai/login", "Login"),
             ]),
             "login_required"
@@ -366,6 +430,16 @@ mod tests {
             ]
         )
         .is_ok());
+    }
+
+    #[test]
+    fn the_first_report_wins_until_the_state_changes() {
+        let latch = Latch::default();
+        assert!(latch.first());
+        assert!(!latch.first());
+        assert!(!latch.first());
+        latch.reset();
+        assert!(latch.first());
     }
 
     #[test]

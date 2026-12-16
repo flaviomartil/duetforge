@@ -23,7 +23,6 @@ fn driver(mutate: impl FnOnce(&mut MockState)) -> (MockDriver, Scratch) {
 async fn rendered_duet_root_without_channel_is_ready() {
     let (driver, _dir) = driver(|s| {
         s.facts.href = "https://claude.ai/duet".into();
-        s.facts.composer = false;
     });
     let status = driver.status().await;
     assert!(status.ready, "{status:?}");
@@ -38,6 +37,17 @@ async fn duet_root_that_is_not_rendered_is_not_ready() {
         s.facts.href = "https://claude.ai/duet".into();
         s.facts.ready = false;
         s.facts.composer = false;
+    });
+    let status = driver.status().await;
+    assert!(!status.ready, "{status:?}");
+    assert_eq!(status.code, "browser_page_not_ready");
+}
+
+#[tokio::test]
+async fn duet_root_with_a_composer_that_is_not_usable_yet_is_not_ready() {
+    let (driver, _dir) = driver(|s| {
+        s.facts.href = "https://claude.ai/duet".into();
+        s.facts.ready = false;
     });
     let status = driver.status().await;
     assert!(!status.ready, "{status:?}");

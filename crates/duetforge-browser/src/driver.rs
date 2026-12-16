@@ -266,7 +266,8 @@ impl AskReply {
 pub struct Status {
     /// With a bound channel this means a job can be asked now. With no
     /// bound channel it means the session is usable for read and
-    /// navigation tools; asking still needs a channel.
+    /// navigation tools; an ask sent to it fails with
+    /// `browser_channel_required`.
     pub ready: bool,
     pub code: String,
     pub provider: String,
@@ -302,7 +303,7 @@ impl Status {
         }
     }
 
-    pub(crate) fn from_probe(mut self) -> Self {
+    pub(crate) fn with_probe_source(mut self) -> Self {
         self.source = "endpoint_probe".to_string();
         self
     }
