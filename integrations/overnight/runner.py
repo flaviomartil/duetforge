@@ -70,7 +70,10 @@ def parse_response(data, output):
 
 def run_project(adapter, project, output, timeout, dry_run, policy_path=None, scheduled=False):
     if policy_path:
-        from policy import load
+        if __package__:
+            from .policy import load
+        else:
+            from policy import load
         rules = load(policy_path)
         item = rules["projects"].get(project["id"])
         if not rules["enabled"] or not item or not item["enabled"] or (scheduled and not rules["overnight"]):
