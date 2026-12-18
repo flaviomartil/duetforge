@@ -218,6 +218,39 @@ fn answer_limit_64kib() {
 }
 
 #[test]
+fn answer_limit_64kib_counts_utf8_bytes_not_chars() {
+    let ledger = Ledger::in_memory().unwrap();
+    let job = ledger
+        .get_or_create_job_for_body(Some("j"), "prompt")
+        .unwrap()
+        .job();
+    // "é" is two bytes in UTF-8, so this fixture is exactly at the byte
+    // limit while holding only half as many characters. A limit checked
+    // in characters instead of bytes would wrongly accept one more byte.
+    let exact = "é".repeat(limits::ANSWER_MAX_BYTES / 2);
+    assert_eq!(exact.len(), 65_536);
+    assert_eq!(exact.chars().count(), 32_768);
+
+    let too_big = format!("{exact}a");
+    let err = ledger.record_result(&job.id, &too_big, true).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            ForgeError::AnswerTooLarge {
+                limit: 65536,
+                got: 65537
+            }
+        ),
+        "got {err:?}"
+    );
+
+    // The rejected write leaves the job usable: the exact-limit answer
+    // still records on the same job.
+    let done = ledger.record_result(&job.id, &exact, true).unwrap();
+    assert_eq!(done.state, JobState::Done);
+}
+
+#[test]
 fn open_jobs_ceiling_100() {
     let ledger = Ledger::in_memory().unwrap();
     let mut first_id = None;
