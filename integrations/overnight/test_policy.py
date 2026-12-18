@@ -1,3 +1,4 @@
+import json
 import stat
 import subprocess
 import sys
@@ -127,6 +128,19 @@ class PolicyTests(unittest.TestCase):
                 self.assertEqual(after.st_ino, before.st_ino)
                 self.assertEqual(after.st_mtime_ns, before.st_mtime_ns)
                 self.assertEqual(after.st_mode, before.st_mode)
+
+    def test_conflicting_output_options_preserve_file(self):
+        original = self.path.read_bytes()
+        self.cli("--show", "--show-json", "--enabled", "on", status=2)
+        self.assertEqual(self.path.read_bytes(), original)
+
+    def test_output_options_work_individually(self):
+        self.assertEqual(self.cli("--show"), self.config)
+        result = subprocess.run(
+            [sys.executable, "-B", policy.__file__, "--config", self.path, "--show-json"],
+            capture_output=True, text=True, timeout=10, check=True,
+        )
+        self.assertEqual(json.loads(result.stdout), self.config)
 
     def test_atomic_edit(self):
         self.path.chmod(0o644)

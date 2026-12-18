@@ -156,7 +156,8 @@ def main(argv=None):
     import json
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--show", action="store_true", help="print effective YAML, including after edits")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--show", action="store_true", help="print effective YAML, including after edits")
     for key in (*FLAGS, "active"):
         parser.add_argument("--" + key.replace("_", "-"), choices=("on", "off"))
     parser.add_argument("--project")
@@ -165,7 +166,7 @@ def main(argv=None):
         parser.add_argument("--" + key.replace("_", "-"), type=int)
     for option in ("--block", "--unblock"):
         parser.add_argument(option, action="append", type=binary, default=[])
-    parser.add_argument("--show-json", action="store_true")
+    output.add_argument("--show-json", action="store_true")
     args = parser.parse_args(argv)
     if (args.project is None) != (args.active is None):
         parser.error("--project and --active must be used together")
