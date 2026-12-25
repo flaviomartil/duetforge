@@ -69,6 +69,33 @@ class RunnerTests(unittest.TestCase):
         self.popen.assert_not_called()
         self.assertIn("Automatic approval disabled",self.report.read_text())
 
+    def test_mode_conflict_fails_only_the_mismatched_project(self):
+        projects = [{"id": "app-one", "mode": "improve"}, {"id": "app-two", "mode": "errors"}]
+        policy = self.config.with_suffix(".yml")
+        policy.write_text(json.dumps({
+            "enabled": True, "overnight": True, "auto_approve": True,
+            "projects": {
+                "app-one": {"enabled": True, "mode": "errors"},
+                "app-two": {"enabled": True, "mode": "errors"},
+            },
+            "blocked_commands": ["ssh"],
+            "quota": {"reserve_percent": 30, "max_spend_percent": 10},
+        }), encoding="utf-8")
+        reached = []
+
+        def adapter(*, input, timeout):
+            reached.append(json.loads(input)["project"])
+            return response()
+
+        self.process.communicate.side_effect = adapter
+        self.assertEqual(self.invoke("--policy", str(policy), "--overnight", projects=projects), 1)
+        self.popen.assert_called_once()
+        self.assertEqual(reached, ["app-two"])
+        report = self.report.read_text(encoding="utf-8")
+        self.assertRegex(report, r"app-one .*failed")
+        self.assertIn("Project mode conflicts with policy", report)
+        self.assertRegex(report, r"app-two .*completed")
+
     def test_policy_is_forwarded(self):
         rules = self.config.with_suffix(".yml")
         rules.write_text(json.dumps(dict(enabled=True, overnight=True, auto_approve=True,
